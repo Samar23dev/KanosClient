@@ -1,16 +1,22 @@
-name: Verify desktop client
+name: KanosClient Release
 
 on:
   push:
-  pull_request:
-  workflow_dispatch:
+    tags:
+      - 'v*'
 
 permissions:
   contents: read
 
 jobs:
-  desktop:
-    name: Verify and package (${{ matrix.os }})
+  verify:
+    name: Run CI checks
+    uses: ./.github/workflows/ci.yml
+
+  package:
+    name: Build installer (${{ matrix.os }})
+    needs: verify
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
@@ -27,8 +33,6 @@ jobs:
             bundle: dmg
             artifact: macos-dmg
             path: src-tauri/target/release/bundle/dmg/*.dmg
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -45,18 +49,6 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm ci
-      - run: npm run check
-      - run: npm test
-      - name: Install browser for layout regressions
-        if: runner.os == 'Linux'
-        run: npx playwright-core install --with-deps chromium
-      - name: Home screen browser regressions
-        if: runner.os == 'Linux'
-        run: npm run test:ui
-      - run: npm run build
-      - name: Rust regression tests
-        working-directory: src-tauri
-        run: cargo test --locked
       - name: Install desktop CLI
         run: cargo install tauri-cli --version 2.11.5 --locked
       - name: Build platform installer
@@ -67,3 +59,25 @@ jobs:
           name: kanoclient-${{ matrix.artifact }}-${{ github.sha }}
           path: ${{ matrix.path }}
           if-no-files-found: error
+
+  draft-release:
+    name: Create draft GitHub Release
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download platform installers
+        uses: actions/download-artifact@v4
+        with:
+          pattern: kanoclient-*-${{ github.sha }}
+          path: release-assets
+          merge-multiple: true
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release-assets/* \
+            --draft \
+            --title "KanosClient $GITHUB_REF_NAME" \
+            --generate-notes

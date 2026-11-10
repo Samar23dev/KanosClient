@@ -44,9 +44,9 @@ impl SqlServerDriver {
                 cfg.authentication(AuthMethod::sql_server(user, pass));
             }
             _ => {
-                // No credentials — use Windows integrated auth if available, else anonymous
+                // Use the current Windows account when no SQL Server credentials are configured.
                 #[cfg(windows)]
-                cfg.authentication(AuthMethod::windows_integrated_authentication("", ""));
+                cfg.authentication(AuthMethod::Integrated);
                 #[cfg(not(windows))]
                 cfg.authentication(AuthMethod::sql_server("", ""));
             }

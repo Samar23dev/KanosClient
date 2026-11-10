@@ -41,13 +41,15 @@ cargo tauri build --debug --no-bundle -- --locked
 cargo tauri build -- --locked
 ```
 
-Build installers on each target OS rather than assuming Cargo can produce every installer on Linux. `.github/workflows/verify.yml` defines Linux, Windows, and macOS checks and uploads platform installer artifacts (`.deb`, `.msi`, and `.dmg`) for each successful run. It assumes **this application directory is the Git repository root**. CI does not sign releases, notarize macOS apps, or verify interactive UI behavior.
+Build installers on each target OS rather than assuming Cargo can produce every installer on Linux. `.github/workflows/ci.yml` runs frontend checks/tests once and Rust tests on Linux, Windows, and macOS for branch pushes and pull requests. `.github/workflows/release.yml` builds installers only for version tags and creates a draft GitHub Release after all checks and builds pass. It assumes **this application directory is the Git repository root**.
+
+To prepare a versioned draft release, push a `v*` tag after updating the app version, for example `git tag v0.1.0 && git push origin v0.1.0`. The workflow runs all platform tests and builds; only if they all pass, it creates a **draft GitHub Release** with the installers and generated release notes. Review and publish the draft manually. Downloads from a private repository are only available to people with repository access. Releases are not code-signed or notarized by this workflow.
 
 ## UI theming and browser checks
 
 The connection manager has a responsive saved-connections sidebar, searchable entries, a configuration/help layout, and a persistent action footer. Long forms scroll without pushing Test, Save, or Connect out of view.
 
-Light/dark themes cover native dropdowns and the SQL editor, including syntax, gutters, selections, and completion menus. Switching themes updates the existing editor without resetting query text, selection, or undo history. Native dropdown selection highlights may still follow the operating system.
+Light/dark themes cover native dropdowns and the SQL editor, including syntax, gutters, selections, and completion menus. New installs open in light mode by default; a previously saved theme preference is restored. Switching themes updates the existing editor without resetting query text, selection, or undo history. Native dropdown selection highlights may still follow the operating system.
 
 ```sh
 # From this directory or the workspace root (Chrome installed on this Linux machine)
@@ -110,15 +112,16 @@ SQLite mutation batches use bound values and rollback-on-drop transactions. The 
 ## Validation in this pass
 
 - `npm run check`: **0 errors, 0 warnings**.
-- `npm test`: **24 tests passed** (workflow payloads/state, persistence, type safety, shutdown guards, Svelte compilation).
+- `npm test`: **27 tests passed** (workflow payloads/state, persistence, type safety, shutdown guards, Svelte compilation).
+- `npm run test:ui`: **11 browser regression tests passed**.
 - `npm run build`: passed, with a nonblocking large-chunk warning.
-- `cargo test --locked --offline`: **52 tests passed** (SQLite, persistence, SSH, export, serialization); existing remote-driver warnings remain.
+- `cargo test --locked`: **57 tests passed** (SQLite, persistence, SSH, export, serialization); existing remote-driver warnings remain.
 - Cargo/Tauri native debug build: Linux executable produced at `src-tauri/target/debug/kanoclient`.
-- Debian debug packaging: passed locally; produced `src-tauri/target/debug/bundle/deb/KanosClient_0.1.0_amd64.deb`. The Actions release installer jobs have not yet been run against the GitHub repository.
+- Debian debug packaging: passed locally; produced `src-tauri/target/debug/bundle/deb/KanosClient_0.1.0_amd64.deb`.
 - Isolated startup smoke test: GTK backend initialization failed in this environment before application setup. Interactive desktop behavior remains unverified.
 - Dependency audit: no reported production npm vulnerabilities; two low-severity development-tooling findings via `vite-plugin-svelte` / `deepmerge`, with no available fix in the report.
 
-Windows/macOS CI and interactive/native dialogs have not been run here. The terminal integration emits an unrelated TTY teardown error even after successful test/build output; results above reflect the explicit compiler/test reports. See the plan for remaining release gates.
+Native interactive dialogs and full desktop acceptance remain unverified. The terminal integration emits an unrelated TTY teardown error even after successful test/build output; results above reflect the explicit compiler/test reports. See the plan for remaining release gates.
 
 ## Reference and licensing
 

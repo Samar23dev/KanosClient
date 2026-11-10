@@ -40,7 +40,7 @@ async function home(viewport = { width: 1514, height: 840 }, theme = 'light') {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(({ theme }) => {
-    localStorage.setItem('kanos-theme', theme);
+    if (theme) localStorage.setItem('kanos-theme', theme);
     const saved = [{ id: 'saved-sqlite', name: 'Local SQLite', config_json: JSON.stringify({
       id: 'saved-sqlite', name: 'Local SQLite', connection_type: 'sqlite', host: '/home/developer/data/sample.db',
       socket_path_enabled: false, read_only_mode: false, trust_server_certificate: false,
@@ -87,6 +87,17 @@ async function home(viewport = { width: 1514, height: 840 }, theme = 'light') {
   }
   return { page, context, errors };
 }
+
+test('new installs open in light mode by default', async () => {
+  const { page, context } = await home({ width: 1280, height: 720 }, null);
+  try {
+    assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), 'light');
+    await page.getByRole('button', { name: 'Switch to dark theme' }).waitFor();
+  } finally {
+    await context.close();
+  }
+});
 
 async function choose(page, name) {
   await page.getByRole('group', { name: 'Database type' }).getByRole('button', { name, exact: true }).click();

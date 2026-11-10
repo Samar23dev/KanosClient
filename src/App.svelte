@@ -19,22 +19,22 @@
   import { defaultQueryContent, isSqlWelcomeQuery } from '$lib/queryDefaults';
 
   let toastRef: { show: (type: 'success' | 'error' | 'warning' | 'info', message: string, duration?: number) => void } | null = $state(null);
-  let theme = $state<'dark' | 'light'>('dark');
+  let theme = $state<'dark' | 'light'>('light');
   let sidebarWidth = $state(240);
   let isDragging = $state(false);
 
   // Toggle theme
   function toggleTheme() {
     theme = theme === 'dark' ? 'light' : 'dark';
-    document.documentElement.setAttribute('data-theme', theme === 'light' ? 'light' : '');
+    document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem('kanos-theme', theme);
   }
 
   // Restore theme on startup
   const savedTheme = localStorage.getItem('kanos-theme');
-  if (savedTheme === 'light') {
-    theme = 'light';
-    document.documentElement.setAttribute('data-theme', 'light');
+  if (savedTheme === 'dark' || savedTheme === 'light') {
+    theme = savedTheme;
+    document.documentElement.setAttribute('data-theme', savedTheme);
   }
 
   async function handleConnected(_sid: string) {

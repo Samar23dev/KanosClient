@@ -1,11 +1,11 @@
 /* KanosClient Global Styles
- * CSS custom properties for theming — dark (default) and light.
+ * CSS custom properties for theming — light by default, with a dark override.
  * Inspired by Beekeeper Studio's color palette and Radix Colors approach.
  */
 
 :root {
   color-scheme: dark;
-  /* --- Dark theme (default) --- */
+  /* --- Dark fallback; the app starts with the light theme attribute --- */
   --bg-primary:     #1a1b23;
   --bg-secondary:   #16171e;
   --bg-sidebar:     #13141a;
