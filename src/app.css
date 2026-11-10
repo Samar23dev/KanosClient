@@ -1,0 +1,124 @@
+/* KanosClient Global Styles
+ * CSS custom properties for theming — dark (default) and light.
+ * Inspired by Beekeeper Studio's color palette and Radix Colors approach.
+ */
+
+:root {
+  color-scheme: dark;
+  /* --- Dark theme (default) --- */
+  --bg-primary:     #1a1b23;
+  --bg-secondary:   #16171e;
+  --bg-sidebar:     #13141a;
+  --bg-hover:       rgba(255, 255, 255, 0.06);
+  --bg-input:       #22242e;
+  --bg-selected:    rgba(99, 102, 241, 0.18);
+  --bg-row-even:    rgba(255, 255, 255, 0.02);
+
+  --text-primary:   #e2e4ef;
+  --text-muted:     #7b7e9a;
+
+  --border:         #2a2c3a;
+  --border-subtle:  rgba(255, 255, 255, 0.04);
+
+  --accent:         #6366f1;   /* indigo */
+  --accent-hover:   #818cf8;
+
+  --editor-selection: #3b3d65;
+  --syntax-keyword: #c4a7fa;
+  --syntax-string: #a6da95;
+  --syntax-number: #f5b97d;
+  --syntax-comment: #9299b3;
+  --syntax-function: #8aadf4;
+  --syntax-operator: #91d7e3;
+
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'Fira Code', 'Cascadia Code', 'Source Code Pro', 'JetBrains Mono', Consolas, monospace;
+}
+
+/* Light theme */
+[data-theme="light"] {
+  color-scheme: light;
+  --bg-primary:     #ffffff;
+  --bg-secondary:   #f5f5f7;
+  --bg-sidebar:     #f0f0f4;
+  --bg-hover:       rgba(0, 0, 0, 0.05);
+  --bg-input:       #ffffff;
+  --bg-selected:    rgba(99, 102, 241, 0.12);
+  --bg-row-even:    rgba(0, 0, 0, 0.02);
+
+  --text-primary:   #1a1b23;
+  --text-muted:     #6b7280;
+
+  --border:         #e2e4ef;
+  --border-subtle:  rgba(0, 0, 0, 0.05);
+
+  --accent:         #4f46e5;
+  --accent-hover:   #6366f1;
+
+  --editor-selection: #dfe2ff;
+  --syntax-keyword: #7141a6;
+  --syntax-string: #28703b;
+  --syntax-number: #995014;
+  --syntax-comment: #657080;
+  --syntax-function: #285ca8;
+  --syntax-operator: #176c7e;
+}
+
+/* --- Reset & base --- */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  height: 100%;
+  overflow: hidden;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+#app {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Native controls inherit the app theme rather than the desktop preference. */
+select, option, optgroup {
+  color: var(--text-primary);
+  background-color: var(--bg-input);
+}
+select { font-family: inherit; }
+
+/* --- Scrollbars --- */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.2); }
+
+[data-theme="light"] ::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.15);
+}
+
+/* --- Focus ring --- */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* --- Selection --- */
+::selection {
+  background: rgba(99, 102, 241, 0.35);
+  color: var(--text-primary);
+}
