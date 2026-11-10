@@ -6,7 +6,29 @@ on:
       - '**'
   pull_request:
   workflow_call:
+    inputs:
+      run_frontend:
+        description: Run frontend checks and browser tests
+        type: boolean
+        required: false
+        default: true
+      run_rust:
+        description: Run Rust tests on Linux, Windows, and macOS
+        type: boolean
+        required: false
+        default: true
   workflow_dispatch:
+    inputs:
+      run_frontend:
+        description: Run frontend checks and browser tests
+        type: boolean
+        required: false
+        default: true
+      run_rust:
+        description: Run Rust tests on Linux, Windows, and macOS
+        type: boolean
+        required: false
+        default: true
 
 permissions:
   contents: read
@@ -18,6 +40,7 @@ concurrency:
 jobs:
   frontend:
     name: Frontend checks
+    if: github.event_name != 'workflow_dispatch' || inputs.run_frontend
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -36,6 +59,7 @@ jobs:
 
   rust:
     name: Rust tests (${{ matrix.os }})
+    if: github.event_name != 'workflow_dispatch' || inputs.run_rust
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
