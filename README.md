@@ -122,7 +122,3 @@ SQLite mutation batches use bound values and rollback-on-drop transactions. The 
 - Dependency audit: no reported production npm vulnerabilities; two low-severity development-tooling findings via `vite-plugin-svelte` / `deepmerge`, with no available fix in the report.
 
 Native interactive dialogs and full desktop acceptance remain unverified. The terminal integration emits an unrelated TTY teardown error even after successful test/build output; results above reflect the explicit compiler/test reports. See the plan for remaining release gates.
-
-## Reference and licensing
-
-`../beekeeper-studio/` is the unchanged reference checkout. The project owner reports permission to reuse/adapt its relevant UI/code. That does not automatically change upstream license notices: the reference includes GPL-3.0-or-later community code and separately licensed commercial material. Review distribution terms and preserve required notices before shipping adapted material.
