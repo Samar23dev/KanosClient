@@ -7,6 +7,10 @@ on:
   pull_request:
   workflow_call:
     inputs:
+      ref:
+        description: Git ref to check
+        type: string
+        required: false
       run_frontend:
         description: Run frontend checks and browser tests
         type: boolean
@@ -40,10 +44,12 @@ concurrency:
 jobs:
   frontend:
     name: Frontend checks
-    if: github.event_name != 'workflow_dispatch' || inputs.run_frontend
+    if: inputs.run_frontend || github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -59,7 +65,7 @@ jobs:
 
   rust:
     name: Rust tests (${{ matrix.os }})
-    if: github.event_name != 'workflow_dispatch' || inputs.run_rust
+    if: inputs.run_rust || github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -70,6 +76,8 @@ jobs:
           - macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
       - uses: dtolnay/rust-toolchain@stable
       - name: Install Linux desktop dependencies
         if: runner.os == 'Linux'

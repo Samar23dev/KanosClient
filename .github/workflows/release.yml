@@ -4,6 +4,22 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to release (for example v0.1.1)
+        type: string
+        required: true
+      run_frontend:
+        description: Run frontend checks and browser tests
+        type: boolean
+        required: true
+        default: true
+      run_rust:
+        description: Run Rust tests on Linux, Windows, and macOS
+        type: boolean
+        required: true
+        default: true
 
 permissions:
   contents: read
@@ -12,6 +28,10 @@ jobs:
   verify:
     name: Run CI checks
     uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ inputs.tag || github.sha }}
+      run_frontend: ${{ github.event_name != 'workflow_dispatch' || inputs.run_frontend }}
+      run_rust: ${{ github.event_name != 'workflow_dispatch' || inputs.run_rust }}
 
   package:
     name: Build installer (${{ matrix.os }})
@@ -35,6 +55,8 @@ jobs:
             path: src-tauri/target/release/bundle/dmg/*.dmg
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -67,6 +89,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.sha }}
       - name: Download platform installers
         uses: actions/download-artifact@v4
         with:
@@ -76,8 +101,9 @@ jobs:
       - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          gh release create "$GITHUB_REF_NAME" release-assets/* \
+          gh release create "$RELEASE_TAG" release-assets/* \
             --draft \
-            --title "KanosClient $GITHUB_REF_NAME" \
+            --title "KanosClient $RELEASE_TAG" \
             --generate-notes

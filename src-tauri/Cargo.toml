@@ -1,6 +1,6 @@
 [package]
 name = "kanoclient"
-version = "0.1.0"
+version = "0.1.1"
 description = "KanosClient — A modern native database client"
 authors = ["KanosClient Team"]
 license = "MIT"
