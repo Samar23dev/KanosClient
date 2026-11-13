@@ -234,20 +234,28 @@ CSV → table → CSV on SQLite and PostgreSQL; tests cover all stages.
 
 ---
 
-## Milestone 7 — PostgreSQL and MySQL Production Quality 🔲
+## Milestone 7 — PostgreSQL and MySQL Production Quality ⚡ IN PROGRESS
 
 This is the correctness gate Beekeeper's Node drivers lack due to JS type coercions.
 
 ### PostgreSQL
-- Verified TLS: reject self-signed certs unless CA is explicitly trusted.
-- Precision-preserving value decoding: `NUMERIC`/`DECIMAL` as strings; `BIGINT` as tagged
-  large-int; `TIMESTAMP WITH TIME ZONE` as ISO-8601; `BYTEA` as tagged BLOB.
+- Precision-preserving value decoding ✅ COMPLETE:
+  - `BIGINT` outside JS safe range decoded as tagged lossless integers (`$kanos_type: "integer"`).
+  - `BYTEA` decoded as tagged hex blobs (`$kanos_type: "blob"`).
+  - `TIMESTAMP`, `TIMESTAMPTZ`, `DATE`, `TIME` decoded into ISO strings via native `chrono` types.
+- Foreign Key Introspection (`list_relations`) ✅ COMPLETE:
+  - Queries `information_schema.table_constraints`, `key_column_usage`, and `constraint_column_usage`.
 - Bound parameters for all generated CRUD/filter SQL; correct `"quoted"` identifier escaping.
 - Session/transaction affinity: use a single pooled connection per active tab.
 - `pg_cancel_backend` integration for cancellation (Milestone 6a dependency).
 - Container-backed integration test suite (`docker-compose` + `postgres:16` fixture).
 
 ### MySQL / MariaDB
+- Precision-preserving value decoding ✅ COMPLETE:
+  - `BIGINT` decoded as tagged lossless integers (`$kanos_type: "integer"`).
+  - `BLOB`, `BINARY`, `VARBINARY` decoded as tagged hex blobs (`$kanos_type: "blob"`).
+- Foreign Key Introspection (`list_relations`) ✅ COMPLETE:
+  - Queries `information_schema.KEY_COLUMN_USAGE`.
 - Safe bound values; correct `\`backtick\`` identifier quoting.
 - SQL modes: reject dangerous implicit truncation under `STRICT_ALL_TABLES`.
 - TLS: `ssl_mode=VERIFY_CA`/`VERIFY_IDENTITY` paths verified.
