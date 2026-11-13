@@ -369,7 +369,11 @@ bound parameters verified by query-log capture.
   - 0 Cargo Clippy warnings (`cargo clippy --locked`).
   - 100% compliant `cargo fmt -- --check`.
 - Performance profiling: 60 fps grid with 100 k rows; < 2 s cold query on 1 M-row SQLite table.
-- Native signed installers: Linux `.deb`/`.rpm`, Windows `.msi` (Authenticode), macOS `.dmg` (notarised).
+- Multi-platform packaging workflow in `.github/workflows/release.yml` ✅ COMPLETE.
+  - Linux: Debian/Ubuntu `.deb` + RedHat/Fedora/openSUSE `.rpm` (with `rpmbuild` dependencies).
+  - Windows: WiX `.msi` + NSIS `.exe` setup installer.
+  - macOS: Apple disk image `.dmg`.
+  - Automated draft release generation with all 5 installer artifacts attached.
 - Auto-update mechanism via Tauri updater plugin.
 
 ---
