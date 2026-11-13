@@ -166,38 +166,6 @@ fn pg_col_to_json(
                 Value::Null
             }
         }
-        "timestamp" => {
-            if let Ok(Some(dt)) = row.try_get::<_, Option<chrono::NaiveDateTime>>(idx) {
-                Value::String(dt.to_string())
-            } else if let Ok(Some(dt)) = row.try_get::<_, Option<chrono::DateTime<chrono::Utc>>>(idx) {
-                Value::String(dt.to_rfc3339())
-            } else {
-                Value::Null
-            }
-        }
-        "timestamptz" => {
-            if let Ok(Some(dt)) = row.try_get::<_, Option<chrono::DateTime<chrono::Utc>>>(idx) {
-                Value::String(dt.to_rfc3339())
-            } else if let Ok(Some(dt)) = row.try_get::<_, Option<chrono::NaiveDateTime>>(idx) {
-                Value::String(dt.to_string())
-            } else {
-                Value::Null
-            }
-        }
-        "date" => {
-            if let Ok(Some(d)) = row.try_get::<_, Option<chrono::NaiveDate>>(idx) {
-                Value::String(d.to_string())
-            } else {
-                Value::Null
-            }
-        }
-        "time" | "timetz" => {
-            if let Ok(Some(t)) = row.try_get::<_, Option<chrono::NaiveTime>>(idx) {
-                Value::String(t.to_string())
-            } else {
-                Value::Null
-            }
-        }
         "json" | "jsonb" => {
             if let Ok(v) = row.try_get::<_, Option<serde_json::Value>>(idx) {
                 v.unwrap_or(Value::Null)
