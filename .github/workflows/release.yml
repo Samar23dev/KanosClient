@@ -132,8 +132,11 @@ jobs:
         run: |
           mkdir -p dist-assets
           find release-assets -type f -exec cp {} dist-assets/ \;
-          gh release create "$RELEASE_TAG" dist-assets/* \
-            --draft \
-            --clobber \
-            --title "KanosClient $RELEASE_TAG" \
-            --generate-notes
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" dist-assets/* --clobber
+          else
+            gh release create "$RELEASE_TAG" dist-assets/* \
+              --draft \
+              --title "KanosClient $RELEASE_TAG" \
+              --generate-notes
+          fi
