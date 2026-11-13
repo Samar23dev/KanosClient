@@ -42,29 +42,23 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04
-            name: Linux DEB
-            bundle: deb
-            artifact: linux-deb
-            path: src-tauri/target/release/bundle/deb/*.deb
-          - os: ubuntu-24.04
-            name: Linux RPM
-            bundle: rpm
-            artifact: linux-rpm
-            path: src-tauri/target/release/bundle/rpm/*.rpm
+            name: Linux (DEB & RPM)
+            bundle: deb,rpm
+            artifact: linux
+            path: |
+              src-tauri/target/release/bundle/deb/*.deb
+              src-tauri/target/release/bundle/rpm/*.rpm
           - os: windows-latest
-            name: Windows MSI
-            bundle: msi
-            artifact: windows-msi
-            path: src-tauri/target/release/bundle/msi/*.msi
-          - os: windows-latest
-            name: Windows EXE
-            bundle: nsis
-            artifact: windows-exe
-            path: src-tauri/target/release/bundle/nsis/*.exe
+            name: Windows (MSI & EXE)
+            bundle: msi,nsis
+            artifact: windows
+            path: |
+              src-tauri/target/release/bundle/msi/*.msi
+              src-tauri/target/release/bundle/nsis/*.exe
           - os: macos-latest
-            name: macOS DMG
+            name: macOS (DMG)
             bundle: dmg
-            artifact: macos-dmg
+            artifact: macos
             path: src-tauri/target/release/bundle/dmg/*.dmg
     steps:
       - uses: actions/checkout@v4
@@ -118,5 +112,6 @@ jobs:
         run: |
           gh release create "$RELEASE_TAG" release-assets/* \
             --draft \
+            --clobber \
             --title "KanosClient $RELEASE_TAG" \
             --generate-notes
