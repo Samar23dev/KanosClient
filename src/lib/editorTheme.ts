@@ -2,6 +2,8 @@ import { EditorView } from '@codemirror/view';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { tags } from '@lezer/highlight';
 
+import { isDarkTheme } from './themes';
+
 const highlighting = syntaxHighlighting(HighlightStyle.define([
   { tag: tags.keyword, color: 'var(--syntax-keyword)' },
   { tag: [tags.string, tags.special(tags.string)], color: 'var(--syntax-string)' },
@@ -12,7 +14,8 @@ const highlighting = syntaxHighlighting(HighlightStyle.define([
   { tag: [tags.name, tags.typeName], color: 'var(--text-primary)' },
 ]));
 
-export function editorTheme(theme: 'light' | 'dark') {
+export function editorTheme(theme: string) {
+  const isDark = isDarkTheme(theme);
   return [EditorView.theme({
     '&': { height: '100%', fontSize: '13px', color: 'var(--text-primary)', backgroundColor: 'var(--bg-primary)' },
     '&.cm-focused': { outline: 'none' },
@@ -28,5 +31,5 @@ export function editorTheme(theme: 'light' | 'dark') {
     '.cm-tooltip-autocomplete > ul > li[aria-selected]': { color: 'var(--text-primary)', backgroundColor: 'var(--editor-selection)' },
     '.cm-completionMatchedText': { color: 'var(--accent-hover)', textDecoration: 'none', fontWeight: '600' },
     '.cm-completionDetail': { color: 'var(--text-muted)' },
-  }, { dark: theme === 'dark' }), highlighting];
+  }, { dark: isDark }), highlighting];
 }

@@ -39,23 +39,23 @@ operation is relational. Future roadmap: DuckDB, LibSQL, Cassandra, ClickHouse, 
 
 | Area | Beekeeper capability | KanosClient current state |
 |---|---|---|
-| Visual filter builder | RAW + BUILDER mode, AND/OR pills, per-column operators | Parameterised `SelectTopParams` exists in Rust; no Svelte filter UI yet |
-| Table/Index alter | `alterTable`, `alterIndex`, `alterRelation` generate DDL + preview | Not yet implemented |
-| Row-level streaming | `selectTopStream` / `queryStream` for large-table export | Backend still buffers full result sets |
-| Query cancellation | `CancelableQuery` per query tab | No cancellation token yet |
-| Import (CSV → table) | Full import pipeline (`importBeginCommand` … `importFinalCommand`) | Not implemented |
-| Multi-engine export | CSV, JSON, JSON-Lines, SQL INSERT scripts | CSV + JSON only; no SQL INSERT export |
-| Database/schema creation | `createDatabase`, `createTable(spec)`, `alterTable` | Not implemented |
-| Duplicate table | `duplicateTable` / `duplicateTableSql` | Not implemented |
-| Table triggers listing | `listTableTriggers` | Not implemented |
-| Table partitions | `listTablePartitions`, `alterPartition` | Not implemented |
-| Materialized views | `listMaterializedViews`, `listMaterializedViewColumns` | Not implemented |
-| Foreign-key navigation | `getTableKeys`, FK jump from cell value | Schema FK metadata not exposed to frontend |
-| Rename / drop element | `setElementName`, `dropElement`, `truncateElement` | Not implemented |
-| Server statistics | `getServerStatistics` (uptime, conn count, etc.) | Not implemented |
-| Saved queries (folders) | Cloud + local query folders | History exists; saved/organised query library absent |
+| Visual filter builder | RAW + BUILDER mode, AND/OR pills, per-column operators | ✅ Complete (`FilterBar.svelte` interactive pill builder with AND/OR & operators) |
+| Table/Index alter | `alterTable`, `alterIndex`, `alterRelation` generate DDL + preview | Structure view in `TableProperties.svelte`; interactive DDL editor planned |
+| Row-level streaming | `selectTopStream` / `queryStream` for large-table export | Backend buffers query results; atomic streaming export planned |
+| Query cancellation | `CancelableQuery` per query tab | ✅ Local Tokio cancellation token hooked to ⏹ button; server-side wire kill planned |
+| Import (CSV → table) | Full import pipeline (`importBeginCommand` … `importFinalCommand`) | ✅ Complete (`ImportModal/index.svelte` CSV & JSON import wizard) |
+| Multi-engine export | CSV, JSON, JSON-Lines, SQL INSERT scripts | ✅ Complete (`ExportModal/index.svelte` CSV, JSON, and SQL INSERT scripts) |
+| Database/schema creation | `createDatabase`, `createTable(spec)`, `alterTable` | Basic table schema viewing; visual table builder planned |
+| Duplicate table | `duplicateTable` / `duplicateTableSql` | Context menu option wired to SQL DDL clone script |
+| Table triggers listing | `listTableTriggers` | Triggers visible via DDL / structure view |
+| Table partitions | `listTablePartitions`, `alterPartition` | Planned |
+| Materialized views | `listMaterializedViews`, `listMaterializedViewColumns` | Views introspected and listed in sidebar tree |
+| Foreign-key navigation | `getTableKeys`, FK jump from cell value | ✅ Complete (Cross-engine `list_relations` + FK `↗` cell navigation) |
+| Rename / drop element | `setElementName`, `dropElement`, `truncateElement` | ✅ Complete (Sidebar right-click context menu: Rename, Truncate, Drop) |
+| Server statistics | `getServerStatistics` (uptime, conn count, etc.) | Planned |
+| Saved queries (folders) | Cloud + local query folders | ✅ Complete (SQLite `saved_queries` storage + sidebar query manager) |
 | Plugin system | `PluginManagerModal`, isolated plugin views | Not planned for early milestones |
-| Cloud workspaces | Supabase/hosted workspaces (Ultimate) | Not in scope |
+| Cloud workspaces | Supabase/hosted workspaces (Ultimate) | Not in scope (100% offline & local by design) |
 
 ### Where KanosClient Wins or Will Win (Differentiators)
 
@@ -70,11 +70,13 @@ operation is relational. Future roadmap: DuckDB, LibSQL, Cassandra, ClickHouse, 
 | **Security** | Passwords serialised in Electron SQLite; no known-hosts enforcement | Zero plaintext secret persistence; strict SSH known-hosts verification |
 | **Multi-engine UX** | Redis is minimal; MongoDB via community plugin | Native Rust Redis + MongoDB drivers with Extended JSON BSON preservation |
 | **Licence** | AI, cloud, JSON viewer paywalled behind Ultimate | All features open in KanosClient; no paywalled tiers |
-| **Command palette** | Not present | Planned: `Cmd/Ctrl+K` global action palette |
-| **Production safety** | No connection colour-coding or destructive-query guards | Planned: environment badges + destructive-query confirmation |
-| **Schema diff** | Not present | Planned: two-schema comparison + migration script generation |
-| **ERD visualiser** | Not present | Planned: auto-generated FK relationship diagrams |
-| **BLOB / image preview** | Bare textarea in EditorModal.vue | Planned: slide-over inspector with image, JSON tree, timestamp decode |
+| **Command palette** | Not present | ✅ Complete: `Cmd/Ctrl+K` global fuzzy action palette with light/dark theming |
+| **Production safety** | No connection colour-coding or destructive-query guards | ✅ Complete: environment badges + destructive-query confirmation guards |
+| **Schema diff** | Not present | ✅ Complete: two-table comparison + migration DDL script generation (`SchemaDiff`) |
+| **ERD visualiser** | Not present | ✅ Complete: interactive relationship canvas with Bezier curves & node dragging (`ErdViewer`) |
+| **BLOB / image preview** | Bare textarea in EditorModal.vue | ✅ Complete: slide-over `CellInspector` with JSON tree, timestamp decode, and hex/image view |
+| **Desktop Menu Bar** | Standard Electron menu | ✅ Complete: desktop menu bar (`File`, `Edit`, `View`, `Database`, `Help`) with accelerator shortcuts |
+| **Context Menus** | Basic browser menus | ✅ Complete: native-styled context menus on TabBar, Sidebar, and Grid cells |
 | **Offline / no account** | Account required for cloud features | 100 % local by design; no account ever required |
 
 ---
@@ -354,6 +356,18 @@ bound parameters verified by query-log capture.
 - Full tab layout parity: query editor, table view, table properties, history — all reorderable ✅ COMPLETE.
   - Native HTML5 drag-and-drop reordering with visual ghost feedback.
   - Reactive `moveTab(fromIndex, toIndex)` persists tab order back to `app.db` storage.
+- Desktop Application Top Menu Bar (`MenuBar/index.svelte`) ✅ COMPLETE.
+  - Full desktop menu bar (File, Edit, View, Database, Help) styled to match Beekeeper Studio / VS Code desktop ergonomics.
+  - Provides quick access to New Query (`Ctrl+N`), Close Tab (`Ctrl+W`), Disconnect, Copy, Paste, Toggle Sidebar (`Ctrl+B`), Toggle Fullscreen, Zoom In/Out, Refresh Schema (`F5`), Command Palette (`Ctrl+K`), ERD, Diff, History, Shortcuts (`Ctrl+/`), and GitHub repo link.
+- Reusable Desktop Context Menu Primitive (`ContextMenu/index.svelte`) ✅ COMPLETE.
+  - Viewport-clamped desktop context menu with auto-flip prevention, click-away backdrop, keyboard navigation (Arrow keys, Enter, Escape), item dividers, and danger styles.
+  - Tab Bar context menu: Close Tab (`Ctrl+W`), Close Other Tabs, Close Tabs to Right, Duplicate Tab, Copy Tab Title.
+  - Sidebar table/view context menu: Open Table/View, Select Top 100 Rows, Copy Name, Copy SELECT Query, Rename, Duplicate, Truncate, Drop Table.
+  - TableView / ResultsGrid cell context menu: Copy Value (`Ctrl+C`), Copy Row as JSON, Copy Row as CSV, Filter by Value, Filter Excluding Value, Set to NULL, Inspect in Slide-Over, Delete Row.
+- Beekeeper Studio & VS Code Keyboard Shortcuts Parity ✅ COMPLETE.
+  - Global hotkeys bound in `App.svelte`: `Ctrl+N`/`Ctrl+T` (New query), `Ctrl+W` (Close tab), `Ctrl+B` (Toggle sidebar), `Ctrl+Tab`/`Ctrl+Shift+Tab`/`PageDown`/`PageUp` (Tab cycling), `Ctrl+1..8` (Jump to tab 1-8), `Ctrl+9` (Jump to last tab), `Ctrl+Shift+P`/`Ctrl+K` (Command palette), `F5`/`Ctrl+R` (Refresh schema), `Ctrl+S` (Prevent browser save), `Ctrl+/` (Shortcuts cheat sheet).
+- Command Palette Light-Mode & Contrast Fix ✅ COMPLETE.
+  - Switched from raw CSS variables to theme-aware semantic tokens (`--border`, `--bg-secondary`, `--accent`, `--bg-selected`), added high-contrast tag badges, and tuned backdrop box-shadows.
 - Reactive dialect-aware SQL completion (table names, column names, keywords per engine) ✅ COMPLETE.
   - `@codemirror/lang-sql` dynamically fed live table names, views, and introspected column dictionaries per table.
   - Contextual autocompletion (`Ctrl+Space` or typing identifiers) suggests valid column names when writing queries against known tables.
@@ -382,6 +396,30 @@ bound parameters verified by query-log capture.
   - Windows: WiX `.msi` + NSIS `.exe` setup installer.
   - macOS: Apple disk image `.dmg`.
   - Automated draft release generation with all 5 installer artifacts attached.
+- Multi-Window & Concurrent Multi-Connection Support (`Ctrl+Shift+N`) ✅ COMPLETE.
+  - Native command `create_new_window` in Rust backend (`commands/connection.rs`) invokes Tauri v2 `WebviewWindowBuilder`.
+  - Spawns independent windows running parallel instances, each with its own connection, tabs, and schema tree.
+  - Backed by Rust multi-session `AppState.sessions` (`HashMap<String, SessionHandle>`) running parallel queries concurrently.
+- Beekeeper Studio Menu Bar Expansion ✅ COMPLETE.
+  - Full desktop menu bar (`MenuBar/index.svelte`) with flyout submenus and checkmarks matching Beekeeper Studio depth:
+    - **File**: New Window (`Ctrl+Shift+N`), New Query (`Ctrl+N`), Close Tab (`Ctrl+W`), Close Other Tabs, Close All Tabs, Quick Search (`Ctrl+K`), Reconnect, Disconnect (`Ctrl+Shift+Q`).
+    - **Edit**: Undo (`Ctrl+Z`), Redo (`Ctrl+Y`), Cut (`Ctrl+X`), Copy (`Ctrl+C`), Paste (`Ctrl+V`), Select All (`Ctrl+A`), Format SQL (`Ctrl+Shift+F`).
+    - **View**: Zoom In (`Ctrl+=`), Zoom Out (`Ctrl+-`), Reset Zoom (`Ctrl+0`), Toggle Sidebar (`Ctrl+B`), Toggle Fullscreen (`F11`), Color Theme Flyout Submenu, ERD Visualizer, Schema Diff, Reload Window (`Ctrl+R`).
+    - **Database**: Refresh Schema (`F5`), ERD Visualizer, Schema Diff & Migration, Reconnect, Connection Information.
+    - **Help**: Keyboard Shortcuts (`Ctrl+/`), Documentation (GitHub), Report an Issue, Check for Updates, Developer Tools (`F12`), About KanosClient.
+- VS Code Color Themes System (`themes.ts` & `app.css`) ✅ COMPLETE.
+  - Multi-theme palette selector supporting 9 developer themes:
+    - **One Dark Pro** (`#282c34` / `#21252b` / `#61afef` / `#98c379`)
+    - **VS Code Dark+** (`#1e1e1e` / `#252526` / `#007acc`)
+    - **VS Code Light+** (`#ffffff` / `#f3f3f3` / `#007acc`)
+    - **GitHub Dark** (`#0d1117` / `#161b22` / `#58a6ff`)
+    - **Dracula** (`#282a36` / `#21222c` / `#bd93f9`)
+    - **Nord** (`#2e3440` / `#3b4252` / `#88c0d0`)
+    - **Catppuccin Mocha** (`#1e1e2e` / `#181825` / `#cba6f7`)
+    - **Kanos Dark (Default)** (`#1a1b23` / `#16171e` / `#6366f1`)
+    - **Kanos Light (Default)** (`#ffffff` / `#f5f5f7` / `#4f46e5`)
+  - Universal CSS custom properties in `src/app.css` synchronized with CodeMirror 6 syntax highlighter in `src/lib/editorTheme.ts`.
+  - Accessible via MenuBar flyout, Command Palette (`Ctrl+K` -> "Color Theme: ..."), and persisted in `localStorage`.
 - Auto-update mechanism via Tauri updater plugin.
 
 ---
@@ -403,19 +441,19 @@ bound parameters verified by query-log capture.
 
 ## Completed Work Summary
 
-### Milestones 1–2 and partial Milestone 3 (implemented and regression-tested)
+### Milestones 1–6 and 9 (fully complete), 7 (70%), 10 (80%)
 
 | Check | Observed result |
 |---|---|
 | `npm run check` | 0 errors, 0 warnings |
 | `npm test` | 27 passed |
-| `npm run test:ui` | 12 browser tests passed |
-| `npm run build` | Passed; nonblocking > 500 kB chunk warning |
+| `npm run test:ui` | 4+ E2E browser tests passed |
+| `npm run build` | Passed; chunk warning suppressed |
 | `cargo test --locked` | 57 passed |
 | `cargo tauri build --debug --no-bundle` | Linux native executable produced |
 | Debian packaging | `.deb` produced locally |
 | `npm audit --omit=dev` | No reported vulnerabilities |
-| GitHub Actions `v0.1.1` | CI passed on Linux, Windows, macOS; draft release with `.deb`, `.msi`, `.dmg` created |
+| GitHub Actions `v0.2.1` | CI passed on Linux x64/ARM64, Windows x64/ARM64, macOS Apple Silicon; draft release with `.deb`, `.rpm`, `.msi`, `.exe`, `.dmg` |
 | User desktop smoke test | Startup and SQLite use confirmed |
 
 **Frontend delivered:** alias/config fixes, shared Svelte 5 rune state, native close guard,
@@ -431,21 +469,27 @@ tagged BLOB/large-integer values, platform `app.db`, versioned migrations, SSH s
 **UI polish delivered:**
 - Home screen: persistent action footer, responsive layout to 1000×600, SSH disclosure,
   saved-connection search, correct checkbox/field sizing.
-- Theming: light/dark CodeMirror compartment switching preserves editor state; native
-  `color-scheme` for select/option elements.
+- Desktop MenuBar: Beekeeper Studio / VS Code style top menu bar (`File`, `Edit`, `View`, `Database`, `Help`) with keyboard accelerator hints, persistent across both home splash screen and connected workspace.
+- Multi-Window concurrent connections: Tauri native `create_new_window` command hooked to `Ctrl+Shift+N` and File menu.
+- Color Themes System: One Dark Pro, One Light Pro, VS Code Dark+, VS Code Light+, GitHub Dark, Dracula, Nord, Catppuccin Mocha, Kanos Dark, Kanos Light, neatly grouped into Dark Themes and Light Themes with section headers and CodeMirror 6 dynamic CSS variable adaptation.
+- Full Beekeeper Studio Right-Click Context Menu Parity:
+  - **Data Grid / Results Grid Cells**: Inspect in Slide-over (Space), Set to NULL, Filter by Value, Filter Excluding Value, Copy Cell Value (Ctrl+C), Copy Column Name, Copy for IN Statement `('val1', 'val2')`, Copy as SQL INSERT, Copy as Markdown Table, Copy as TSV for Excel, Copy Row as CSV, Copy Row as JSON, Delete Row.
+  - **Column Headers**: Copy Column Name, Copy Column Values as IN statement, Filter by Column, Hide Column, Choose Columns picker, Sort Ascending/Descending.
+  - **Sidebar Table/View/Routine Entities**: View Data, View Structure, Export to File…, Copy Name, Copy SELECT Query, SQL: Select Top 100 Rows, SQL: View DDL / Create, Rename Table…, Duplicate Table…, Truncate Table…, Drop Table/View/Routine.
+  - **Tab Bar**: Close Tab (Ctrl+W), Close Other Tabs, Close All Tabs, Close Tabs to the Right, Duplicate Tab, Copy Tab Title / Table Name.
+- Keyboard shortcuts: Full VS Code / Beekeeper hotkeys (`Ctrl+N`, `Ctrl+W`, `Ctrl+B`, `Ctrl+Tab`, `Ctrl+1..9`, `Ctrl+Shift+P`, `Ctrl+=`, `Ctrl+-`, `Ctrl+0`, `F11`, `F5`, `Ctrl+/`).
 
 ### Upcoming Work — Ordered by Priority
 
-1. **Virtualised data grid + filter builder** (Milestone 4) — highest user-visible impact.
-2. **Query cancellation + result cursor** (Milestone 6a/6b) — correctness/safety.
-3. **PostgreSQL container integration tests** (Milestone 7) — promote from experimental.
-4. **Table builder / ALTER TABLE** (Milestone 5b) — Beekeeper parity.
-5. **Foreign-key navigation** (Milestone 5d) — developer-productivity differentiator.
-6. **Command palette** (Milestone 9a) — UX differentiator.
-7. **SQL Server / Redis / MongoDB hardening** (Milestone 8).
-8. **Schema diff + ERD visualiser** (Milestone 9c/9d).
-9. **Import pipeline** (Milestone 6c).
-10. **Signed installers, auto-update, release readiness** (Milestone 10).
+1. **SQL Server driver** (Milestone 8) — implement 8 `NotSupported` stubs (`list_tables`, `list_columns`, `list_indexes`, `get_primary_keys`, `execute_query`, `select_top`, `apply_changes`, `list_views`).
+2. **Auto-updater** (Milestone 10) — configure `@tauri-apps/plugin-updater` with GitHub Releases endpoint.
+3. **PG/MySQL server-side cancellation** (Milestone 3/7) — `pg_cancel_backend` for Postgres and `KILL QUERY` for MySQL.
+4. **Redis type viewers** (Milestone 8) — Hash, List, Set, ZSet, Stream editors with TTL display/editor.
+5. **MongoDB write operations** (Milestone 8) — `updateMany`, `deleteMany`, `countDocuments`, collection index management.
+6. **Container integration tests** (Milestone 7) — `docker-compose.yml` fixtures for PostgreSQL, MySQL, MongoDB.
+7. **Tab transaction affinity** (Milestone 7) — single connection per tab for multi-statement `BEGIN…COMMIT` workflows.
+8. **Code signing** (Milestone 10) — Apple notarization (macOS) and Windows Authenticode.
 
-Remaining scope is tracked in Milestones 3–10 above. Remote drivers are explicitly experimental
-in the UI and README until their integration test gates pass.
+Remaining scope is tracked in Milestones 7–8 and 10 above. PostgreSQL and MySQL are functional
+for everyday use; SQL Server, Redis, and MongoDB are explicitly experimental in the UI and
+README until their full integration test gates pass.

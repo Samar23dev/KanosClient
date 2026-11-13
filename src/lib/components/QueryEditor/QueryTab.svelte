@@ -13,7 +13,7 @@
 
   interface Props {
     tabId: string;
-    theme?: 'light' | 'dark';
+    theme?: string;
     sessionId: string;
     connectionId?: string;
     initialSql?: string;

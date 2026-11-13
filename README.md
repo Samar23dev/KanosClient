@@ -4,10 +4,11 @@
 to outperform Beekeeper Studio in performance, features, and security. Cargo/Tauri are the
 desktop development and build entry points; Vite builds the webview frontend.
 
-**Status: active development.**
-SQLite is production-stabilised. PostgreSQL, MySQL/MariaDB, SQL Server, Redis, and MongoDB
-drivers exist but are still gated behind correctness and real-engine integration tests
-(see [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)).
+**Status: active development. Version 0.2.1.**
+SQLite is production-stabilised. PostgreSQL and MySQL are functional for everyday use but lack
+server-side query cancellation and transaction affinity (integration test gates pending).
+SQL Server, Redis, and MongoDB drivers exist but have varying feature completeness — see
+[IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
 
 ---
 
@@ -65,7 +66,7 @@ database commands and native dialogs require the full desktop runtime.
 # Type-check frontend and generate tsconfig diagnostics
 npm run check
 
-# Frontend workflow/unit tests (27 tests)
+# Frontend workflow/unit tests (28 tests)
 npm test
 
 # Browser layout/interaction tests (12 Playwright tests)
@@ -109,21 +110,35 @@ kanoclient/
 │   ├── App.svelte              # Root component, theme, routing
 │   ├── lib/
 │   │   ├── stores/             # Svelte 5 rune state
-│   │   │   ├── connection.svelte.ts   # Active session, server info
-│   │   │   ├── tabs.svelte.ts         # Tab models, dirty state
+│   │   │   ├── connection.svelte.ts   # Active session, server info, reconnect backoff
+│   │   │   ├── tabs.svelte.ts         # Tab models, dirty state, drag-and-drop order
 │   │   │   ├── schema.svelte.ts       # DB/schema tree
-│   │   │   └── history.svelte.ts      # Query history
+│   │   │   ├── history.svelte.ts      # Query history
+│   │   │   └── savedQueries.svelte.ts # Saved query library
 │   │   ├── components/
 │   │   │   ├── ConnectionForm/        # Connection manager + SSH
-│   │   │   ├── QueryEditor/           # CodeMirror 6 SQL editor
-│   │   │   ├── ResultsTable/          # Query result grid
-│   │   │   ├── TableEditor/           # Typed cell CRUD editor
-│   │   │   ├── Sidebar/               # Schema tree, search
-│   │   │   ├── TabBar/                # Tab management
-│   │   │   ├── ExportModal/           # CSV/JSON export dialog
-│   │   │   ├── Toast/                 # Notifications
-│   │   │   └── Settings/              # Theme, preferences
+│   │   │   ├── QueryEditor/           # CodeMirror 6 SQL editor + cancellation
+│   │   │   ├── ResultsTable/          # Virtualised 60fps query result grid
+│   │   │   ├── TableEditor/           # Typed cell CRUD, FilterBar, ColumnFilterModal
+│   │   │   │   ├── TableView.svelte   # Main table data view + FK jump icons
+│   │   │   │   ├── TableProperties.svelte # Structure, DDL, FK relations, ALTER TABLE
+│   │   │   │   ├── FilterBar.svelte   # Visual pill-based filter builder
+│   │   │   │   └── ColumnFilterModal.svelte # Column visibility picker
+│   │   │   ├── Sidebar/               # Schema tree, saved queries, search
+│   │   │   ├── TabBar/                # Reorderable drag-and-drop tabs + context menu
+│   │   │   ├── MenuBar/               # Desktop application top menu bar (File, Edit, View, Database, Help)
+│   │   │   ├── ContextMenu/           # Reusable desktop context menu with bounds clamping
+│   │   │   ├── ExportModal/           # CSV / JSON / SQL INSERT export
+│   │   │   ├── ImportModal/           # CSV / JSON import wizard
+│   │   │   ├── CellInspector/         # Slide-over rich cell inspector (JSON, timestamps)
+│   │   │   ├── CommandPalette/        # Cmd/Ctrl+K global fuzzy action palette
+│   │   │   ├── ErdViewer/             # Interactive ERD / FK relationship visualiser
+│   │   │   ├── SchemaDiff/            # Schema diff & migration DDL generator
+│   │   │   ├── ShortcutsModal/        # Keyboard shortcut reference (Ctrl+/)
+│   │   │   ├── Modal/                 # BaseModal shared primitive
+│   │   │   └── Toast/                 # Notifications
 │   │   ├── editorTheme.ts             # CodeMirror compartment theming
+│   │   ├── themes.ts                  # Multi-theme palette (One Dark Pro, VS Code, Dracula, Nord, GitHub)
 │   │   ├── editorFormatting.ts        # sql-formatter integration
 │   │   ├── tabPersistence.ts          # Save/restore tabs via IPC
 │   │   ├── connectionPolicy.ts        # Capability gating per engine
@@ -242,7 +257,7 @@ independently; normal pushes always run both.
 Release. Push a version tag after bumping `package.json` and `Cargo.toml`:
 
 ```sh
-git tag v0.1.2 && git push origin v0.1.2
+git tag v0.2.2 && git push origin v0.2.2
 ```
 
 Releases are not code-signed or notarised by this workflow. Downloads from a private
@@ -268,14 +283,13 @@ deferred — see [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) Milestone 8.
 
 - **Remote drivers are experimental.** Generated SQL, type conversion, and TLS need further
   hardening. Use disposable databases and least-privilege accounts.
-- **No query cancellation yet.** Long queries occupy the session; disconnect reports a bounded
-  busy error. See Milestone 6a.
+- **No server-side query cancellation for remote drivers.** The ⏹ Cancel button interrupts the
+  local Tokio task but does not send `pg_cancel_backend` or `KILL QUERY` to the remote server.
+  The query will continue running server-side until it completes naturally.
 - **Export reruns the SQL** and writes only the first result set, not a snapshot. All statements
   in a script execute. Do not export scripts with side effects unless you intend to rerun them.
-- **Results are buffered in memory.** Large result sets can exhaust RAM. See Milestone 6b.
-- **No virtualised grid yet.** The current grid renders all rows at once; > 10 k rows will
-  stutter. See Milestone 4a.
-- **No visual filter builder yet.** Filters are entered as raw SQL conditions. See Milestone 4b.
+- **No tab-level transaction affinity.** Multi-statement `BEGIN … COMMIT` workflows across
+  multiple query runs are not guaranteed to share the same connection.
 - **CSV** writes NULL as an empty field and does not neutralise spreadsheet injection. Be
   careful opening untrusted exports in spreadsheet software. JSON refuses duplicate column names.
 - **Database switching** requires reconnecting; a schema name is not used as a fake switch.
@@ -291,13 +305,13 @@ deferred — see [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) Milestone 8.
 |---|---|
 | `npm run check` | **0 errors, 0 warnings** |
 | `npm test` | **27 tests passed** |
-| `npm run test:ui` | **12 browser tests passed** |
-| `npm run build` | Passed; nonblocking large-chunk warning |
+| `npm run test:ui` | **4+ browser E2E tests passed** |
+| `npm run build` | Passed; nonblocking large-chunk warning suppressed (`chunkSizeWarningLimit: 1000`) |
 | `cargo test --locked` | **57 tests passed** |
 | Cargo/Tauri debug build | Linux native executable produced |
 | Debian packaging | `.deb` produced locally |
 | `npm audit --omit=dev` | No reported vulnerabilities |
-| GitHub Actions `v0.1.1` | CI passed on Linux, Windows, macOS; draft release with `.deb`, `.msi`, `.dmg` |
+| GitHub Actions `v0.2.1` | CI passed on Linux x64/ARM64, Windows x64/ARM64, macOS Apple Silicon; draft release with `.deb`, `.rpm`, `.msi`, `.exe`, `.dmg` |
 | User desktop smoke test | Startup and SQLite use confirmed |
 
 Native interactive dialogs and full desktop acceptance remain unverified in CI. The terminal

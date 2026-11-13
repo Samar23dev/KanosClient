@@ -10,6 +10,7 @@ export interface Tab {
   content?: string;
   tableName?: string;
   schemaName?: string;
+  viewMode?: 'data' | 'structure';
   position: number;
   isActive: boolean;
   isDirty?: boolean;
@@ -68,11 +69,18 @@ export function addQueryTab(initialSql = '', connectionId?: string): string {
     content: initialSql, position, isActive: false, isDirty: !connectionId && !!initialSql.trim(), connectionId });
 }
 
-export function addTableTab(tableName: string, schemaName?: string, connectionId?: string): string {
+export function addTableTab(tableName: string, schemaName?: string, connectionId?: string, initialViewMode?: 'data' | 'structure'): string {
   const existing = tabState.tabs.find(t => t.type === 'table' && t.tableName === tableName &&
     t.schemaName === schemaName && t.connectionId === connectionId);
-  if (existing) { setActive(existing.id); return existing.id; }
+  if (existing) {
+    if (initialViewMode) {
+      existing.viewMode = initialViewMode;
+    }
+    setActive(existing.id);
+    return existing.id;
+  }
   return addTab({ id: crypto.randomUUID(), type: 'table', title: tableName, tableName, schemaName,
+    viewMode: initialViewMode ?? 'data',
     position: nextPosition++, isActive: false, connectionId });
 }
 
@@ -158,6 +166,60 @@ export function moveTab(fromIndex: number, toIndex: number) {
 }
 
 export function markTabClean(id: string) { setTabDirty(id, false); }
+
+export function selectNextTab() {
+  if (tabState.tabs.length <= 1) return;
+  const idx = tabState.tabs.findIndex(t => t.id === tabState.activeTabId);
+  const nextIdx = idx < 0 ? 0 : (idx + 1) % tabState.tabs.length;
+  setActive(tabState.tabs[nextIdx].id);
+}
+
+export function selectPrevTab() {
+  if (tabState.tabs.length <= 1) return;
+  const idx = tabState.tabs.findIndex(t => t.id === tabState.activeTabId);
+  const prevIdx = idx < 0 ? 0 : (idx - 1 + tabState.tabs.length) % tabState.tabs.length;
+  setActive(tabState.tabs[prevIdx].id);
+}
+
+export function selectTabByIndex(index: number) {
+  if (index >= 0 && index < tabState.tabs.length) {
+    setActive(tabState.tabs[index].id);
+  }
+}
+
+export async function closeOtherTabs(keepId: string) {
+  const toClose = tabState.tabs.filter(t => t.id !== keepId);
+  for (const tab of toClose) {
+    await closeTab(tab.id);
+  }
+}
+
+export async function closeAllTabs() {
+  const toClose = [...tabState.tabs];
+  for (const tab of toClose) {
+    await closeTab(tab.id);
+  }
+}
+
+export async function closeTabsToRight(fromId: string) {
+  const idx = tabState.tabs.findIndex(t => t.id === fromId);
+  if (idx < 0) return;
+  const toClose = tabState.tabs.slice(idx + 1);
+  for (const tab of toClose) {
+    await closeTab(tab.id);
+  }
+}
+
+export function duplicateTab(id: string): string | null {
+  const tab = tabState.tabs.find(t => t.id === id);
+  if (!tab) return null;
+  if (tab.type === 'query') {
+    return addQueryTab(tab.content ?? '', tab.connectionId);
+  } else if (tab.type === 'table' && tab.tableName) {
+    return addTableTab(tab.tableName, tab.schemaName, tab.connectionId);
+  }
+  return null;
+}
 
 export async function flushTabPersistence() {
   for (const [id, timer] of contentTimers) {

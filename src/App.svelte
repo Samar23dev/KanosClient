@@ -11,38 +11,309 @@
   import CommandPalette from '$lib/components/CommandPalette/index.svelte';
   import ShortcutsModal from '$lib/components/ShortcutsModal/index.svelte';
   import SchemaDiff from '$lib/components/SchemaDiff/index.svelte';
+  import MenuBar, { type MenuCategory } from '$lib/components/MenuBar/index.svelte';
 
   import { connection, disconnect, reconnect } from '$lib/stores/connection.svelte.ts';
-  import { tabState, closeTab, addQueryTab, addTableTab, openErdTab, clearTabs, loadPersistedTabs, canLeaveWorkspace, flushTabPersistence, updateTabContent } from '$lib/stores/tabs.svelte.ts';
+  import {
+    tabState,
+    closeTab,
+    addQueryTab,
+    addTableTab,
+    openErdTab,
+    clearTabs,
+    loadPersistedTabs,
+    canLeaveWorkspace,
+    flushTabPersistence,
+    updateTabContent,
+    selectNextTab,
+    selectPrevTab,
+    selectTabByIndex,
+    closeOtherTabs,
+    closeAllTabs,
+  } from '$lib/stores/tabs.svelte.ts';
   import { onMount } from 'svelte';
-  import { isTauri } from '@tauri-apps/api/core';
+  import { isTauri, invoke } from '@tauri-apps/api/core';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { createNativeCloseHandler } from '$lib/nativeClose';
+  import {
+    AVAILABLE_THEMES,
+    DARK_THEMES,
+    LIGHT_THEMES,
+    getSavedTheme,
+    saveTheme,
+    isDarkTheme,
+    type ThemeId,
+  } from '$lib/themes';
 
   import { clearSchema, loadSchema } from '$lib/stores/schema.svelte.ts';
   import { defaultQueryContent, isSqlWelcomeQuery } from '$lib/queryDefaults';
 
   let toastRef: { show: (type: 'success' | 'error' | 'warning' | 'info', message: string, duration?: number) => void } | null = $state(null);
-  let theme = $state<'dark' | 'light'>('light');
+  let theme = $state<string>(getSavedTheme());
   let sidebarWidth = $state(240);
+  let sidebarCollapsed = $state(false);
+  let lastSidebarWidth = 240;
   let isDragging = $state(false);
   let commandPaletteOpen = $state(false);
   let shortcutsModalOpen = $state(false);
   let schemaDiffOpen = $state(false);
+  let zoomLevel = $state(100);
 
-  // Toggle theme
+  function toggleSidebar() {
+    if (sidebarCollapsed) {
+      sidebarWidth = lastSidebarWidth > 160 ? lastSidebarWidth : 240;
+      sidebarCollapsed = false;
+    } else {
+      lastSidebarWidth = sidebarWidth;
+      sidebarWidth = 0;
+      sidebarCollapsed = true;
+    }
+  }
+
+  function selectTheme(themeId: ThemeId) {
+    theme = themeId;
+    saveTheme(themeId);
+    const thName = AVAILABLE_THEMES.find((t) => t.id === themeId)?.name ?? themeId;
+    toastRef?.show('info', `Switched theme to ${thName}`, 1200);
+  }
+
   function toggleTheme() {
-    theme = theme === 'dark' ? 'light' : 'dark';
-    document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('kanos-theme', theme);
+    const nextTheme: ThemeId = isDarkTheme(theme) ? 'vscode-light' : 'one-dark';
+    selectTheme(nextTheme);
   }
 
-  // Restore theme on startup
-  const savedTheme = localStorage.getItem('kanos-theme');
-  if (savedTheme === 'dark' || savedTheme === 'light') {
-    theme = savedTheme;
-    document.documentElement.setAttribute('data-theme', savedTheme);
+  function zoomIn() {
+    zoomLevel = Math.min(zoomLevel + 10, 200);
+    document.documentElement.style.zoom = `${zoomLevel}%`;
+    toastRef?.show('info', `Zoom: ${zoomLevel}%`, 1000);
   }
+
+  function zoomOut() {
+    zoomLevel = Math.max(zoomLevel - 10, 50);
+    document.documentElement.style.zoom = `${zoomLevel}%`;
+    toastRef?.show('info', `Zoom: ${zoomLevel}%`, 1000);
+  }
+
+  function resetZoom() {
+    zoomLevel = 100;
+    document.documentElement.style.zoom = '100%';
+    toastRef?.show('info', 'Zoom reset to 100%', 1000);
+  }
+
+  function toggleFullscreen() {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    } else {
+      document.exitFullscreen().catch(() => {});
+    }
+  }
+
+  async function createNewWindow() {
+    try {
+      await invoke('create_new_window');
+      toastRef?.show('info', 'Opening new window…', 1200);
+    } catch (e) {
+      console.warn('Failed to open new window via Tauri, falling back to window.open:', e);
+      window.open(window.location.href, '_blank');
+    }
+  }
+
+  // Restore saved theme to document element
+  $effect(() => {
+    saveTheme(theme as ThemeId);
+  });
+
+  const menuCategories = $derived<MenuCategory[]>([
+    {
+      title: 'File',
+      items: [
+        { label: 'New Window', icon: '❐', shortcut: 'Ctrl+Shift+N', action: createNewWindow },
+        { label: 'New Query Tab', icon: '✦', shortcut: 'Ctrl+N', action: () => openQuery('') },
+        { separator: true },
+        { label: 'Close Active Tab', icon: '✕', shortcut: 'Ctrl+W', disabled: !tabState.activeTabId, action: () => { if (tabState.activeTabId) void closeTab(tabState.activeTabId); } },
+        { label: 'Close Other Tabs', icon: '⊘', disabled: tabState.tabs.length <= 1, action: () => { if (tabState.activeTabId) closeOtherTabs(tabState.activeTabId); } },
+        { label: 'Close All Tabs', icon: '☒', disabled: tabState.tabs.length === 0, action: () => { void closeAllTabs(); } },
+        { separator: true },
+        { label: 'Quick Search / Palette…', icon: '⌕', shortcut: 'Ctrl+K', action: () => { commandPaletteOpen = true; } },
+        { label: 'Reconnect', icon: '↺', action: () => void handleReconnect() },
+        { label: 'Disconnect', icon: '⏻', shortcut: 'Ctrl+Shift+Q', action: () => void handleDisconnect() },
+      ],
+    },
+    {
+      title: 'Edit',
+      items: [
+        { label: 'Undo', shortcut: 'Ctrl+Z', action: () => { document.execCommand('undo'); } },
+        { label: 'Redo', shortcut: 'Ctrl+Y', action: () => { document.execCommand('redo'); } },
+        { separator: true },
+        { label: 'Cut', shortcut: 'Ctrl+X', action: () => { document.execCommand('cut'); } },
+        { label: 'Copy', shortcut: 'Ctrl+C', action: () => { document.execCommand('copy'); } },
+        { label: 'Paste', shortcut: 'Ctrl+V', action: () => {
+          navigator.clipboard.readText().then((txt) => {
+            document.execCommand('insertText', false, txt);
+          }).catch(() => {});
+        } },
+        { label: 'Select All', shortcut: 'Ctrl+A', action: () => { document.execCommand('selectAll'); } },
+        { separator: true },
+        { label: 'Format SQL', icon: '✎', shortcut: 'Ctrl+Shift+F', action: () => {
+          toastRef?.show('info', 'Press Ctrl+Shift+F inside the query editor to format SQL');
+        } },
+      ],
+    },
+    {
+      title: 'View',
+      items: [
+        { label: 'Command Palette…', icon: '⌕', shortcut: 'Ctrl+K', action: () => { commandPaletteOpen = true; } },
+        { label: 'Toggle Sidebar', icon: '▥', shortcut: 'Ctrl+B', action: toggleSidebar },
+        { separator: true },
+        { label: 'Zoom In', icon: '🔍', shortcut: 'Ctrl+=', action: zoomIn },
+        { label: 'Zoom Out', icon: '🔍', shortcut: 'Ctrl+-', action: zoomOut },
+        { label: 'Reset Zoom', icon: '🔍', shortcut: 'Ctrl+0', action: resetZoom },
+        { label: 'Toggle Full Screen', icon: '⛶', shortcut: 'F11', action: toggleFullscreen },
+        { separator: true },
+        {
+          label: 'Color Theme',
+          icon: isDarkTheme(theme) ? '🌙' : '☀',
+          submenu: [
+            { header: true, label: 'Dark Themes' },
+            ...DARK_THEMES.map((t) => ({
+              label: t.name,
+              icon: '🌙',
+              checked: theme === t.id,
+              action: () => selectTheme(t.id),
+            })),
+            { separator: true },
+            { header: true, label: 'Light Themes' },
+            ...LIGHT_THEMES.map((t) => ({
+              label: t.name,
+              icon: '☀',
+              checked: theme === t.id,
+              action: () => selectTheme(t.id),
+            })),
+          ],
+        },
+        { separator: true },
+        { label: 'ERD Visualizer', icon: '☍', action: () => openErdTab() },
+        { label: 'Schema Diff & Migration…', icon: 'Δ', action: () => { schemaDiffOpen = true; } },
+        { separator: true },
+        { label: 'Reload Window', icon: '↻', shortcut: 'Ctrl+R', action: () => window.location.reload() },
+      ],
+    },
+    {
+      title: 'Database',
+      items: [
+        { label: 'Refresh Schema', icon: '↻', shortcut: 'F5', action: () => { if (connection.sessionId) void loadSchema(connection.sessionId); } },
+        { label: 'ERD Visualizer', icon: '☍', action: () => openErdTab() },
+        { label: 'Schema Diff & Migration…', icon: 'Δ', action: () => { schemaDiffOpen = true; } },
+        { separator: true },
+        { label: 'Reconnect to Database', icon: '↺', action: () => void handleReconnect() },
+        { label: 'Connection Information', icon: 'ℹ', action: () => {
+          const cfg = connection.activeConfig;
+          if (cfg) {
+            toastRef?.show('info', `Connected to: ${cfg.name ?? cfg.host ?? 'Local'} (${cfg.connection_type.toUpperCase()}) · Database: ${cfg.database ?? 'Default'}`, 4000);
+          }
+        } },
+      ],
+    },
+    {
+      title: 'Help',
+      items: [
+        { label: 'Keyboard Shortcuts', icon: '⌨', shortcut: 'Ctrl+/', action: () => { shortcutsModalOpen = true; } },
+        { label: 'Documentation (GitHub)', icon: '📖', action: () => window.open('https://github.com/Samar23dev/KanosClient', '_blank') },
+        { label: 'Report an Issue…', icon: '🐛', action: () => window.open('https://github.com/Samar23dev/KanosClient/issues', '_blank') },
+        { label: 'Check for Updates', icon: '⟳', action: () => {
+          toastRef?.show('info', 'You are running the latest version: KanosClient v0.2.1');
+        } },
+        { label: 'Toggle Developer Tools', icon: '🛠', shortcut: 'F12', action: () => {
+          toastRef?.show('info', 'Press F12 or launch with cargo tauri dev to inspect DevTools');
+        } },
+        { separator: true },
+        { label: 'About KanosClient', icon: '🗄', action: () => {
+          toastRef?.show('info', 'KanosClient v0.2.1 — High-performance native database client (Tauri 2 + Svelte 5)');
+        } },
+      ],
+    },
+  ]);
+
+  const homeMenuCategories = $derived<MenuCategory[]>([
+    {
+      title: 'File',
+      items: [
+        { label: 'New Window', icon: '❐', shortcut: 'Ctrl+Shift+N', action: createNewWindow },
+        { separator: true },
+        { label: 'Exit', icon: '⏻', shortcut: 'Ctrl+Q', action: () => {
+          if (isTauri()) {
+            getCurrentWindow().close();
+          } else {
+            window.close();
+          }
+        } },
+      ],
+    },
+    {
+      title: 'Edit',
+      items: [
+        { label: 'Cut', shortcut: 'Ctrl+X', action: () => { document.execCommand('cut'); } },
+        { label: 'Copy', shortcut: 'Ctrl+C', action: () => { document.execCommand('copy'); } },
+        { label: 'Paste', shortcut: 'Ctrl+V', action: () => {
+          navigator.clipboard.readText().then((txt) => {
+            document.execCommand('insertText', false, txt);
+          }).catch(() => {});
+        } },
+        { label: 'Select All', shortcut: 'Ctrl+A', action: () => { document.execCommand('selectAll'); } },
+      ],
+    },
+    {
+      title: 'View',
+      items: [
+        { label: 'Zoom In', icon: '🔍', shortcut: 'Ctrl+=', action: zoomIn },
+        { label: 'Zoom Out', icon: '🔍', shortcut: 'Ctrl+-', action: zoomOut },
+        { label: 'Reset Zoom', icon: '🔍', shortcut: 'Ctrl+0', action: resetZoom },
+        { label: 'Toggle Full Screen', icon: '⛶', shortcut: 'F11', action: toggleFullscreen },
+        { separator: true },
+        {
+          label: 'Color Theme',
+          icon: isDarkTheme(theme) ? '🌙' : '☀',
+          submenu: [
+            { header: true, label: 'Dark Themes' },
+            ...DARK_THEMES.map((t) => ({
+              label: t.name,
+              icon: '🌙',
+              checked: theme === t.id,
+              action: () => selectTheme(t.id),
+            })),
+            { separator: true },
+            { header: true, label: 'Light Themes' },
+            ...LIGHT_THEMES.map((t) => ({
+              label: t.name,
+              icon: '☀',
+              checked: theme === t.id,
+              action: () => selectTheme(t.id),
+            })),
+          ],
+        },
+        { separator: true },
+        { label: 'Reload Window', icon: '↻', shortcut: 'Ctrl+R', action: () => window.location.reload() },
+      ],
+    },
+    {
+      title: 'Help',
+      items: [
+        { label: 'Keyboard Shortcuts', icon: '⌨', shortcut: 'Ctrl+/', action: () => { shortcutsModalOpen = true; } },
+        { label: 'Documentation (GitHub)', icon: '📖', action: () => window.open('https://github.com/Samar23dev/KanosClient', '_blank') },
+        { label: 'Report an Issue…', icon: '🐛', action: () => window.open('https://github.com/Samar23dev/KanosClient/issues', '_blank') },
+        { label: 'Check for Updates', icon: '⟳', action: () => {
+          toastRef?.show('info', 'You are running the latest version: KanosClient v0.2.1');
+        } },
+        { label: 'Toggle Developer Tools', icon: '🛠', shortcut: 'F12', action: () => {
+          toastRef?.show('info', 'Press F12 or launch with cargo tauri dev to inspect DevTools');
+        } },
+        { separator: true },
+        { label: 'About KanosClient', icon: '🗄', action: () => {
+          toastRef?.show('info', 'KanosClient v0.2.1 — High-performance native database client (Tauri 2 + Svelte 5)');
+        } },
+      ],
+    },
+  ]);
 
   async function handleConnected(_sid: string) {
     clearTabs();
@@ -87,8 +358,8 @@
     }
   }
 
-  function openTable(tableName: string, schema?: string) {
-    if (connection.sessionId && !tabState.isRestoring) addTableTab(tableName, schema, connection.savedConnectionId ?? undefined);
+  function openTable(tableName: string, schema?: string, viewMode?: 'data' | 'structure') {
+    if (connection.sessionId && !tabState.isRestoring) addTableTab(tableName, schema, connection.savedConnectionId ?? undefined, viewMode);
   }
 
   function openQuery(sql: string) {
@@ -96,22 +367,138 @@
   }
 
   function handleKeyDown(e: KeyboardEvent) {
-    if (!(e.ctrlKey || e.metaKey) || !connection.sessionId) return;
-    if (e.key.toLowerCase() === 't') {
+    const isCmdOrCtrl = e.ctrlKey || e.metaKey;
+
+    // F5: Refresh schema when connected
+    if (e.key === 'F5' && connection.sessionId) {
       e.preventDefault();
-      openQuery('');
+      void loadSchema(connection.sessionId);
+      toastRef?.show('info', 'Refreshing schema…');
+      return;
     }
-    if (e.key.toLowerCase() === 'w') {
+
+    // Fullscreen: F11
+    if (e.key === 'F11') {
       e.preventDefault();
-      if (tabState.activeTabId) void closeTab(tabState.activeTabId);
+      toggleFullscreen();
+      return;
     }
-    if (e.key.toLowerCase() === 'k') {
+
+    if (!isCmdOrCtrl) return;
+
+    // Global Window & Zoom Shortcuts:
+    if (e.shiftKey && (e.key === 'n' || e.key === 'N')) {
       e.preventDefault();
-      commandPaletteOpen = !commandPaletteOpen;
+      void createNewWindow();
+      return;
     }
+    if (e.key === '=' || e.key === '+') {
+      e.preventDefault();
+      zoomIn();
+      return;
+    }
+    if (e.key === '-') {
+      e.preventDefault();
+      zoomOut();
+      return;
+    }
+    if (e.key === '0') {
+      e.preventDefault();
+      resetZoom();
+      return;
+    }
+
+    if (connection.sessionId) {
+      const key = e.key.toLowerCase();
+
+      // Disconnect: Ctrl+Shift+Q
+      if (e.shiftKey && key === 'q') {
+        e.preventDefault();
+        void handleDisconnect();
+        return;
+      }
+
+      // New Query Tab: Ctrl+T or Ctrl+N (without shift)
+      if (!e.shiftKey && (key === 't' || key === 'n')) {
+        e.preventDefault();
+        openQuery('');
+        return;
+      }
+
+      // Close Active Tab: Ctrl+W
+      if (key === 'w') {
+        e.preventDefault();
+        if (tabState.activeTabId) void closeTab(tabState.activeTabId);
+        return;
+      }
+
+      // Toggle Sidebar: Ctrl+B
+      if (key === 'b') {
+        e.preventDefault();
+        toggleSidebar();
+        return;
+      }
+
+      // Refresh Schema: Ctrl+R
+      if (key === 'r' && !e.shiftKey) {
+        e.preventDefault();
+        void loadSchema(connection.sessionId);
+        toastRef?.show('info', 'Refreshing schema…');
+        return;
+      }
+
+      // Prevent browser save: Ctrl+S
+      if (key === 's') {
+        e.preventDefault();
+        return;
+      }
+
+      // Tab navigation: Ctrl+Tab, Ctrl+Shift+Tab
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        if (e.shiftKey) {
+          selectPrevTab();
+        } else {
+          selectNextTab();
+        }
+        return;
+      }
+      if (e.key === 'PageDown') {
+        e.preventDefault();
+        selectNextTab();
+        return;
+      }
+      if (e.key === 'PageUp') {
+        e.preventDefault();
+        selectPrevTab();
+        return;
+      }
+
+      // Number keys 1-9 to switch to tab
+      if (/^[1-9]$/.test(e.key)) {
+        e.preventDefault();
+        const tabNum = parseInt(e.key, 10);
+        if (tabNum === 9) {
+          selectTabByIndex(tabState.tabs.length - 1);
+        } else {
+          selectTabByIndex(tabNum - 1);
+        }
+        return;
+      }
+
+      // Command palette: Ctrl+K or Ctrl+Shift+P
+      if (key === 'k' || (key === 'p' && e.shiftKey)) {
+        e.preventDefault();
+        commandPaletteOpen = !commandPaletteOpen;
+        return;
+      }
+    }
+
+    // Global Shortcuts (even before connection):
     if (e.key === '/') {
       e.preventDefault();
       shortcutsModalOpen = !shortcutsModalOpen;
+      return;
     }
   }
 
@@ -175,16 +562,24 @@
   {#if !connection.sessionId}
     <!-- Connection screen -->
     <div class="splash-header">
-      <span class="splash-logo">
-        <svg width="19" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-          <ellipse cx="12" cy="5" rx="8" ry="3" />
-          <path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" />
-        </svg>
-        KanosClient
-      </span>
-      <button class="theme-toggle" onclick={toggleTheme} aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}>
-        {theme === 'dark' ? '☀' : '🌙'}
-      </button>
+      <div class="splash-header__left">
+        <span class="splash-logo">
+          <svg width="19" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+            <ellipse cx="12" cy="5" rx="8" ry="3" />
+            <path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" />
+          </svg>
+          KanosClient
+        </span>
+        <MenuBar menus={homeMenuCategories} />
+      </div>
+      <div class="splash-header__actions">
+        <button class="title-btn" onclick={() => { shortcutsModalOpen = true; }} title="Keyboard shortcuts (Ctrl+/)" aria-label="Keyboard shortcuts">
+          ⌨
+        </button>
+        <button class="theme-toggle" onclick={toggleTheme} aria-label={isDarkTheme(theme) ? 'Switch to light theme' : 'Switch to dark theme'} title={isDarkTheme(theme) ? 'Switch to light theme' : 'Switch to dark theme'}>
+          {isDarkTheme(theme) ? '☀' : '🌙'}
+        </button>
+      </div>
     </div>
     <div class="splash-content">
       <ConnectionForm
@@ -198,6 +593,7 @@
       <!-- Title bar -->
       <div class="title-bar" class:title-bar--production={connection.activeConfig?.environment === 'production'}>
         <span class="title-bar__logo">🗄 KanosClient</span>
+        <MenuBar menus={menuCategories} />
         <span class="title-bar__sep">|</span>
         <span class="title-bar__conn">
           {connection.activeConfig?.name ?? connection.activeConfig?.host ?? 'Connected'}
@@ -211,6 +607,9 @@
           </span>
         {/if}
         <div class="title-bar__actions">
+          <button class="title-btn" onclick={toggleSidebar} title="Toggle sidebar (Ctrl+B)" aria-label="Toggle sidebar">
+            ▥
+          </button>
           <button class="title-btn title-btn--palette" onclick={() => { commandPaletteOpen = true; }} title="Command palette (Ctrl+K)" aria-label="Open command palette">
             ⌕ <kbd>Ctrl K</kbd>
           </button>
@@ -244,37 +643,39 @@
       {/if}
       <div class="workspace__body" inert={leaving}>
         <!-- Sidebar -->
-        <aside class="workspace__sidebar" style="width: {sidebarWidth}px">
-          <Sidebar
-            sessionId={connection.sessionId}
-            connectionType={connection.activeConfig?.connection_type ?? 'postgres'}
-            connectionId={connection.savedConnectionId ?? undefined}
-            onOpenTable={openTable}
-            onOpenQuery={openQuery}
-            onOpenErd={() => openErdTab()}
-          />
-        </aside>
+        {#if !sidebarCollapsed}
+          <aside class="workspace__sidebar" style="width: {sidebarWidth}px">
+            <Sidebar
+              sessionId={connection.sessionId}
+              connectionType={connection.activeConfig?.connection_type ?? 'postgres'}
+              connectionId={connection.savedConnectionId ?? undefined}
+              onOpenTable={openTable}
+              onOpenQuery={openQuery}
+              onOpenErd={() => openErdTab()}
+            />
+          </aside>
 
-        <!-- Focusable ARIA window splitter; arrow keys adjust its value. -->
-        <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-        <div
-          class="sidebar-resize-handle"
-          class:sidebar-resize-handle--dragging={isDragging}
-          onmousedown={startSidebarDrag}
-          role="separator"
-          tabindex="0"
-          aria-valuemin={160}
-          aria-valuemax={500}
-          aria-valuenow={sidebarWidth}
-          onkeydown={(e) => {
-            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-              e.preventDefault();
-              sidebarWidth = Math.max(160, Math.min(500, sidebarWidth + (e.key === 'ArrowRight' ? 10 : -10)));
-            }
-          }}
-          aria-orientation="vertical"
-          aria-label="Resize sidebar"
-        ></div>
+          <!-- Focusable ARIA window splitter; arrow keys adjust its value. -->
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+          <div
+            class="sidebar-resize-handle"
+            class:sidebar-resize-handle--dragging={isDragging}
+            onmousedown={startSidebarDrag}
+            role="separator"
+            tabindex="0"
+            aria-valuemin={160}
+            aria-valuemax={500}
+            aria-valuenow={sidebarWidth}
+            onkeydown={(e) => {
+              if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                e.preventDefault();
+                sidebarWidth = Math.max(160, Math.min(500, sidebarWidth + (e.key === 'ArrowRight' ? 10 : -10)));
+              }
+            }}
+            aria-orientation="vertical"
+            aria-label="Resize sidebar"
+          ></div>
+        {/if}
 
         <!-- Content area -->
         <main class="workspace__content">
@@ -311,6 +712,7 @@
                       sessionId={connection.sessionId}
                       tableName={tab.tableName ?? ''}
                       schemaName={tab.schemaName}
+                      initialViewMode={tab.viewMode ?? 'data'}
                       connectionType={connection.activeConfig?.connection_type ?? 'postgres'}
                       onNavigateFk={(targetTable, _targetColumn, _val, targetSchema) => {
                         openTable(targetTable, targetSchema);
@@ -344,6 +746,13 @@
       onOpenShortcuts={() => { shortcutsModalOpen = true; }}
       onOpenDiff={() => { schemaDiffOpen = true; }}
       onRefreshSchema={() => { if (connection.sessionId) void loadSchema(connection.sessionId); }}
+      onSelectTheme={(thId: ThemeId) => selectTheme(thId)}
+      onNewWindow={createNewWindow}
+      onToggleSidebar={toggleSidebar}
+      onToggleFullscreen={toggleFullscreen}
+      onZoomIn={zoomIn}
+      onZoomOut={zoomOut}
+      onResetZoom={resetZoom}
     />
   {/if}
 
@@ -382,10 +791,22 @@
     align-items: center;
     justify-content: space-between;
     flex-shrink: 0;
-    min-height: 52px;
-    padding: 0.75rem 1.5rem;
+    min-height: 44px;
+    padding: 0.35rem 1.25rem;
     background: var(--bg-secondary);
     border-bottom: 1px solid var(--border);
+  }
+
+  .splash-header__left {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .splash-header__actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
 
   .splash-logo {

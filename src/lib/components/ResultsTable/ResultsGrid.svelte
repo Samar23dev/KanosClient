@@ -1,7 +1,15 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { formatCellValue, type QueryField, type JsonValue } from '$lib/tableData';
+  import {
+    formatAsInStatement,
+    formatAsMarkdownTable,
+    formatAsSqlInsert,
+    formatAsTsv,
+    formatAsCsv,
+  } from '$lib/clipboardFormats';
   import CellInspector from '../CellInspector/index.svelte';
+  import ContextMenu, { type ContextMenuItem } from '../ContextMenu/index.svelte';
   interface Props {
     fields: QueryField[];
     rows: JsonValue[][];
@@ -18,6 +26,7 @@
   let sortDir = $state<'asc' | 'desc'>('asc');
   let selectedRows = $state<Set<number>>(new Set());
   let contextMenu = $state<{ x: number; y: number; rowIdx: number; colIdx?: number } | null>(null);
+  let columnContextMenu = $state<{ x: number; y: number; colIdx: number } | null>(null);
   let inspectCell = $state<{ rowIdx: number; colIdx: number } | null>(null);
 
   // Virtual scrolling
@@ -63,6 +72,7 @@
       sortField = null;
       selectedRows = new Set();
       contextMenu = null;
+      columnContextMenu = null;
       scrollTop = 0;
       if (containerEl) containerEl.scrollTop = 0;
     });
@@ -131,6 +141,146 @@
     return value === null || value === undefined ? '' : formatCellValue(value);
   }
 
+  function getContextMenuItems(): ContextMenuItem[] {
+    if (!contextMenu) return [];
+    const { rowIdx, colIdx } = contextMenu;
+    const row = sortedRows[rowIdx];
+    if (!row) return [];
+    const items: ContextMenuItem[] = [];
+
+    if (colIdx !== undefined) {
+      const field = fields[colIdx];
+      const val = row[colIdx];
+
+      items.push({
+        label: 'Inspect Cell',
+        icon: '⛶',
+        shortcut: 'Space',
+        action: () => {
+          inspectCell = { rowIdx, colIdx };
+        },
+      });
+      items.push({ separator: true });
+      items.push({
+        label: 'Copy Cell Value',
+        icon: '📋',
+        shortcut: 'Ctrl+C',
+        action: () => {
+          void navigator.clipboard?.writeText(val === null || val === undefined ? '' : String(val));
+        },
+      });
+      if (field) {
+        items.push({
+          label: 'Copy Column Name',
+          icon: '📋',
+          action: () => {
+            void navigator.clipboard?.writeText(field.name);
+          },
+        });
+      }
+      items.push({
+        label: 'Copy for IN statement',
+        icon: '📋',
+        action: () => {
+          void navigator.clipboard?.writeText(formatAsInStatement([val]));
+        },
+      });
+      items.push({ separator: true });
+    }
+
+    const colNames = fields.map((f) => f.name);
+    const rowObj: Record<string, any> = {};
+    fields.forEach((f, i) => {
+      rowObj[f.name] = row[i];
+    });
+
+    items.push({
+      label: 'Copy as SQL INSERT',
+      icon: '📋',
+      action: () => {
+        void navigator.clipboard?.writeText(formatAsSqlInsert('result', colNames, row));
+      },
+    });
+    items.push({
+      label: 'Copy as Markdown',
+      icon: '📋',
+      action: () => {
+        void navigator.clipboard?.writeText(formatAsMarkdownTable(colNames, [row]));
+      },
+    });
+    items.push({
+      label: 'Copy as TSV for Excel',
+      icon: '📋',
+      action: () => {
+        void navigator.clipboard?.writeText(formatAsTsv([row], colNames));
+      },
+    });
+    items.push({
+      label: 'Copy Row as CSV',
+      icon: '📋',
+      action: () => {
+        void navigator.clipboard?.writeText(formatAsCsv([row], colNames));
+      },
+    });
+    items.push({
+      label: 'Copy Row as JSON',
+      icon: '📋',
+      action: () => {
+        void navigator.clipboard?.writeText(JSON.stringify(rowObj, null, 2));
+      },
+    });
+
+    return items;
+  }
+
+  function handleHeaderContextMenu(e: MouseEvent, colIdx: number) {
+    e.preventDefault();
+    e.stopPropagation();
+    columnContextMenu = { x: e.clientX, y: e.clientY, colIdx };
+  }
+
+  function getColumnContextMenuItems(): ContextMenuItem[] {
+    if (!columnContextMenu) return [];
+    const { colIdx } = columnContextMenu;
+    const field = fields[colIdx];
+    if (!field) return [];
+    const colVals = rows.map((r) => r[colIdx]);
+
+    return [
+      {
+        label: 'Sort Ascending',
+        icon: '↑',
+        action: () => {
+          sortField = colIdx;
+          sortDir = 'asc';
+        },
+      },
+      {
+        label: 'Sort Descending',
+        icon: '↓',
+        action: () => {
+          sortField = colIdx;
+          sortDir = 'desc';
+        },
+      },
+      { separator: true },
+      {
+        label: 'Copy Column Name',
+        icon: '📋',
+        action: () => {
+          void navigator.clipboard?.writeText(field.name);
+        },
+      },
+      {
+        label: 'Copy Column Values as IN statement',
+        icon: '📋',
+        action: () => {
+          void navigator.clipboard?.writeText(formatAsInStatement(colVals));
+        },
+      },
+    ];
+  }
+
   function isNull(v: any): boolean {
     return v === null || v === undefined;
   }
@@ -191,6 +341,7 @@
           <div
             class="grid-col grid-col--header"
             onclick={() => handleHeaderClick(i)}
+            oncontextmenu={(e) => handleHeaderContextMenu(e, i)}
             onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleHeaderClick(i); } }}
             tabindex="0"
             role="columnheader"
@@ -260,33 +411,21 @@
 
   <!-- Context menu -->
   {#if contextMenu}
-    <div
-      class="ctx-menu"
-      style="top: {contextMenu.y}px; left: {contextMenu.x}px"
-      role="menu"
-    >
-      {#if contextMenu.colIdx !== undefined}
-        <button
-          class="ctx-menu__item"
-          onclick={() => {
-            inspectCell = { rowIdx: contextMenu!.rowIdx, colIdx: contextMenu!.colIdx! };
-            contextMenu = null;
-          }}
-          role="menuitem"
-        >
-          🔍 Inspect Cell
-        </button>
-        <button
-          class="ctx-menu__item"
-          onclick={() => copyCell(contextMenu!.rowIdx, contextMenu!.colIdx!)}
-          role="menuitem"
-        >
-          Copy Cell Value
-        </button>
-      {/if}
-      <button class="ctx-menu__item" onclick={() => copyRowCsv(contextMenu!.rowIdx)} role="menuitem">Copy Row as CSV</button>
-      <button class="ctx-menu__item" onclick={() => copyRowJson(contextMenu!.rowIdx)} role="menuitem">Copy Row as JSON</button>
-    </div>
+    <ContextMenu
+      items={getContextMenuItems()}
+      x={contextMenu.x}
+      y={contextMenu.y}
+      onClose={() => { contextMenu = null; }}
+    />
+  {/if}
+
+  {#if columnContextMenu}
+    <ContextMenu
+      items={getColumnContextMenuItems()}
+      x={columnContextMenu.x}
+      y={columnContextMenu.y}
+      onClose={() => { columnContextMenu = null; }}
+    />
   {/if}
 
   <!-- Slide-over Cell Inspector -->
@@ -467,28 +606,4 @@
     padding: 0 0.25rem;
     color: var(--text-muted);
   }
-
-  .ctx-menu {
-    position: fixed;
-    z-index: 1000;
-    background: var(--bg-secondary);
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
-    min-width: 160px;
-    overflow: hidden;
-  }
-
-  .ctx-menu__item {
-    display: block;
-    width: 100%;
-    padding: 0.5rem 0.875rem;
-    background: none;
-    border: none;
-    color: var(--text-primary);
-    text-align: left;
-    font-size: 0.875rem;
-    cursor: pointer;
-  }
-  .ctx-menu__item:hover { background: var(--bg-hover); }
 </style>

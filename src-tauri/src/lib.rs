@@ -28,6 +28,7 @@ pub fn run() {
             connection::test_connection,
             connection::test_ssh_connection,
             connection::get_supported_features,
+            connection::create_new_window,
             // Query execution
             query::execute_query,
             query::cancel_query,

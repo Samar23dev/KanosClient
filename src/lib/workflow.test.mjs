@@ -24,6 +24,7 @@ const { SQL_WELCOME_QUERY, defaultQueryContent, isSqlWelcomeQuery } = await sour
 const { formatMongoCommand } = await sourceModule('./editorFormatting.ts');
 const { savedConnectionConfig, hasConnectionUrl, canExecuteQueries } = await sourceModule('./connectionPolicy.ts');
 const { createNativeCloseHandler } = await sourceModule('./nativeClose.ts');
+const { formatAsInStatement, formatAsMarkdownTable, formatAsSqlInsert, formatAsTsv, formatAsCsv } = await sourceModule('./clipboardFormats.ts');
 
 test('MongoDB query tabs start with JSON and replace only the legacy SQL welcome comments', () => {
   const mongoStarter = defaultQueryContent('mongodb');
@@ -438,6 +439,42 @@ test('schema refreshes ignore obsolete sessions and expose errors', async () => 
   assert.equal(store.schemaState.isLoading, false);
   store.clearSchema();
   assert.equal(store.schemaState.tables.length, 0);
+});
+
+test('clipboard formats generate SQL IN clauses, GFM markdown, SQL inserts, and delimited data', () => {
+  assert.equal(formatAsInStatement([]), '()');
+  assert.equal(formatAsInStatement([1, 2, 3]), '(1, 2, 3)');
+  assert.equal(formatAsInStatement(['apple', "it's fresh", null]), "('apple', 'it''s fresh', NULL)");
+
+  const headers = ['id', 'name', 'active'];
+  const testRows = [
+    [1, 'Alice', true],
+    [2, "Bob O'Reilly", false],
+  ];
+
+  const md = formatAsMarkdownTable(headers, testRows);
+  assert.equal(
+    md,
+    '| id | name | active |\n| --- | --- | --- |\n| 1 | Alice | true |\n| 2 | Bob O\'Reilly | false |'
+  );
+
+  const insertPostgres = formatAsSqlInsert('users', headers, testRows[1], 'public', 'postgres');
+  assert.equal(
+    insertPostgres,
+    'INSERT INTO "public"."users" ("id", "name", "active") VALUES (2, \'Bob O\'\'Reilly\', FALSE);'
+  );
+
+  const insertMysql = formatAsSqlInsert('users', ['id', 'name'], [1, 'Alice'], null, 'mysql');
+  assert.equal(
+    insertMysql,
+    'INSERT INTO `users` (`id`, `name`) VALUES (1, \'Alice\');'
+  );
+
+  const tsv = formatAsTsv([[1, 'Alice\tSmith'], [2, 'Bob']], ['id', 'name']);
+  assert.equal(tsv, 'id\tname\n1\t"Alice\tSmith"\n2\tBob');
+
+  const csv = formatAsCsv([[1, 'Alice,Smith'], [2, 'Bob']], ['id', 'name']);
+  assert.equal(csv, 'id,name\n1,"Alice,Smith"\n2,Bob');
 });
 
 test('all Svelte components and rune stores compile', () => {

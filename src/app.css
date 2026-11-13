@@ -35,8 +35,9 @@
   --font-mono: 'Fira Code', 'Cascadia Code', 'Source Code Pro', 'JetBrains Mono', Consolas, monospace;
 }
 
-/* Light theme */
-[data-theme="light"] {
+/* Kanos Light theme */
+[data-theme="light"],
+[data-theme="kanos-light"] {
   color-scheme: light;
   --bg-primary:     #ffffff;
   --bg-secondary:   #f5f5f7;
@@ -62,6 +63,267 @@
   --syntax-comment: #657080;
   --syntax-function: #285ca8;
   --syntax-operator: #176c7e;
+}
+
+/* Kanos Dark theme */
+[data-theme="kanos-dark"] {
+  color-scheme: dark;
+  --bg-primary:     #1a1b23;
+  --bg-secondary:   #16171e;
+  --bg-sidebar:     #13141a;
+  --bg-hover:       rgba(255, 255, 255, 0.06);
+  --bg-input:       #22242e;
+  --bg-selected:    rgba(99, 102, 241, 0.18);
+  --bg-row-even:    rgba(255, 255, 255, 0.02);
+
+  --text-primary:   #e2e4ef;
+  --text-muted:     #7b7e9a;
+
+  --border:         #2a2c3a;
+  --border-subtle:  rgba(255, 255, 255, 0.04);
+
+  --accent:         #6366f1;
+  --accent-hover:   #818cf8;
+
+  --editor-selection: #3b3d65;
+  --syntax-keyword: #c4a7fa;
+  --syntax-string: #a6da95;
+  --syntax-number: #f5b97d;
+  --syntax-comment: #9299b3;
+  --syntax-function: #8aadf4;
+  --syntax-operator: #91d7e3;
+}
+
+/* One Dark Pro (Atom / VS Code) */
+[data-theme="one-dark"] {
+  color-scheme: dark;
+  --bg-primary:     #282c34;
+  --bg-secondary:   #21252b;
+  --bg-sidebar:     #1e2227;
+  --bg-hover:       rgba(255, 255, 255, 0.07);
+  --bg-input:       #1e2227;
+  --bg-selected:    rgba(97, 175, 239, 0.2);
+  --bg-row-even:    rgba(255, 255, 255, 0.02);
+
+  --text-primary:   #abb2bf;
+  --text-muted:     #5c6370;
+
+  --border:         #3e4451;
+  --border-subtle:  rgba(255, 255, 255, 0.05);
+
+  --accent:         #61afef;
+  --accent-hover:   #73baff;
+
+  --editor-selection: #3e4451;
+  --syntax-keyword: #c678dd;
+  --syntax-string: #98c379;
+  --syntax-number: #d19a66;
+  --syntax-comment: #5c6370;
+  --syntax-function: #61afef;
+  --syntax-operator: #56b6c2;
+}
+
+/* One Light Pro (Atom / VS Code) */
+[data-theme="one-light"] {
+  color-scheme: light;
+  --bg-primary:     #fafafa;
+  --bg-secondary:   #f0f0f0;
+  --bg-sidebar:     #eaeaeb;
+  --bg-hover:       rgba(0, 0, 0, 0.05);
+  --bg-input:       #ffffff;
+  --bg-selected:    rgba(64, 120, 242, 0.15);
+  --bg-row-even:    rgba(0, 0, 0, 0.02);
+
+  --text-primary:   #383a42;
+  --text-muted:     #a0a1a7;
+
+  --border:         #d0d0d0;
+  --border-subtle:  rgba(0, 0, 0, 0.04);
+
+  --accent:         #4078f2;
+  --accent-hover:   #2e63d8;
+
+  --editor-selection: #e5e5e6;
+  --syntax-keyword: #a626a4;
+  --syntax-string: #50a14f;
+  --syntax-number: #986801;
+  --syntax-comment: #a0a1a7;
+  --syntax-function: #4078f2;
+  --syntax-operator: #0184bc;
+}
+
+/* VS Code Dark+ */
+[data-theme="vscode-dark"] {
+  color-scheme: dark;
+  --bg-primary:     #1e1e1e;
+  --bg-secondary:   #252526;
+  --bg-sidebar:     #181818;
+  --bg-hover:       rgba(255, 255, 255, 0.08);
+  --bg-input:       #3c3c3c;
+  --bg-selected:    rgba(0, 122, 204, 0.25);
+  --bg-row-even:    rgba(255, 255, 255, 0.02);
+
+  --text-primary:   #d4d4d4;
+  --text-muted:     #858585;
+
+  --border:         #474747;
+  --border-subtle:  rgba(255, 255, 255, 0.06);
+
+  --accent:         #007acc;
+  --accent-hover:   #1f8ad2;
+
+  --editor-selection: #264f78;
+  --syntax-keyword: #569cd6;
+  --syntax-string: #ce9178;
+  --syntax-number: #b5cea8;
+  --syntax-comment: #6a9955;
+  --syntax-function: #dcdcaa;
+  --syntax-operator: #d4d4d4;
+}
+
+/* VS Code Light+ */
+[data-theme="vscode-light"] {
+  color-scheme: light;
+  --bg-primary:     #ffffff;
+  --bg-secondary:   #f3f3f3;
+  --bg-sidebar:     #f8f8f8;
+  --bg-hover:       rgba(0, 0, 0, 0.06);
+  --bg-input:       #ffffff;
+  --bg-selected:    rgba(0, 122, 204, 0.16);
+  --bg-row-even:    rgba(0, 0, 0, 0.02);
+
+  --text-primary:   #1e1e1e;
+  --text-muted:     #6e6e6e;
+
+  --border:         #e5e5e5;
+  --border-subtle:  rgba(0, 0, 0, 0.05);
+
+  --accent:         #007acc;
+  --accent-hover:   #0062a3;
+
+  --editor-selection: #add6ff;
+  --syntax-keyword: #0000ff;
+  --syntax-string: #a31515;
+  --syntax-number: #098658;
+  --syntax-comment: #008000;
+  --syntax-function: #795e26;
+  --syntax-operator: #000000;
+}
+
+/* GitHub Dark */
+[data-theme="github-dark"] {
+  color-scheme: dark;
+  --bg-primary:     #0d1117;
+  --bg-secondary:   #161b22;
+  --bg-sidebar:     #010409;
+  --bg-hover:       rgba(255, 255, 255, 0.06);
+  --bg-input:       #0d1117;
+  --bg-selected:    rgba(88, 166, 255, 0.2);
+  --bg-row-even:    rgba(255, 255, 255, 0.02);
+
+  --text-primary:   #c9d1d9;
+  --text-muted:     #8b949e;
+
+  --border:         #30363d;
+  --border-subtle:  rgba(255, 255, 255, 0.04);
+
+  --accent:         #58a6ff;
+  --accent-hover:   #79c0ff;
+
+  --editor-selection: #1f6feb;
+  --syntax-keyword: #ff7b72;
+  --syntax-string: #a5d6ff;
+  --syntax-number: #79c0ff;
+  --syntax-comment: #8b949e;
+  --syntax-function: #d2a8ff;
+  --syntax-operator: #79c0ff;
+}
+
+/* Dracula */
+[data-theme="dracula"] {
+  color-scheme: dark;
+  --bg-primary:     #282a36;
+  --bg-secondary:   #21222c;
+  --bg-sidebar:     #191a21;
+  --bg-hover:       rgba(255, 255, 255, 0.07);
+  --bg-input:       #21222c;
+  --bg-selected:    rgba(189, 147, 249, 0.22);
+  --bg-row-even:    rgba(255, 255, 255, 0.02);
+
+  --text-primary:   #f8f8f2;
+  --text-muted:     #6272a4;
+
+  --border:         #44475a;
+  --border-subtle:  rgba(255, 255, 255, 0.05);
+
+  --accent:         #bd93f9;
+  --accent-hover:   #ff79c6;
+
+  --editor-selection: #44475a;
+  --syntax-keyword: #ff79c6;
+  --syntax-string: #f1fa8c;
+  --syntax-number: #bd93f9;
+  --syntax-comment: #6272a4;
+  --syntax-function: #50fa7b;
+  --syntax-operator: #ff79c6;
+}
+
+/* Nord */
+[data-theme="nord"] {
+  color-scheme: dark;
+  --bg-primary:     #2e3440;
+  --bg-secondary:   #3b4252;
+  --bg-sidebar:     #272c36;
+  --bg-hover:       rgba(255, 255, 255, 0.06);
+  --bg-input:       #3b4252;
+  --bg-selected:    rgba(136, 192, 208, 0.22);
+  --bg-row-even:    rgba(255, 255, 255, 0.02);
+
+  --text-primary:   #eceff4;
+  --text-muted:     #7b88a1;
+
+  --border:         #4c566a;
+  --border-subtle:  rgba(255, 255, 255, 0.04);
+
+  --accent:         #88c0d0;
+  --accent-hover:   #81a1c1;
+
+  --editor-selection: #434c5e;
+  --syntax-keyword: #81a1c1;
+  --syntax-string: #a3be8c;
+  --syntax-number: #b48ead;
+  --syntax-comment: #616e88;
+  --syntax-function: #88c0d0;
+  --syntax-operator: #81a1c1;
+}
+
+/* Catppuccin Mocha */
+[data-theme="catppuccin"] {
+  color-scheme: dark;
+  --bg-primary:     #1e1e2e;
+  --bg-secondary:   #181825;
+  --bg-sidebar:     #11111b;
+  --bg-hover:       rgba(255, 255, 255, 0.06);
+  --bg-input:       #181825;
+  --bg-selected:    rgba(203, 166, 247, 0.22);
+  --bg-row-even:    rgba(255, 255, 255, 0.02);
+
+  --text-primary:   #cdd6f4;
+  --text-muted:     #7f849c;
+
+  --border:         #313244;
+  --border-subtle:  rgba(255, 255, 255, 0.04);
+
+  --accent:         #cba6f7;
+  --accent-hover:   #f5c2e7;
+
+  --editor-selection: #45475a;
+  --syntax-keyword: #cba6f7;
+  --syntax-string: #a6e3a1;
+  --syntax-number: #fab387;
+  --syntax-comment: #6c7086;
+  --syntax-function: #89b4fa;
+  --syntax-operator: #94e2d5;
 }
 
 /* --- Reset & base --- */

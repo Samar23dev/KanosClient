@@ -206,6 +206,32 @@ pub async fn get_supported_features(
     Ok(session.driver.supported_features())
 }
 
+#[tauri::command]
+pub async fn create_new_window(app_handle: tauri::AppHandle) -> Result<(), String> {
+    let window_id = format!(
+        "window-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| e.to_string())?
+            .as_millis()
+    );
+
+    tauri::WebviewWindowBuilder::new(
+        &app_handle,
+        &window_id,
+        tauri::WebviewUrl::App("index.html".into()),
+    )
+    .title("KanosClient")
+    .inner_size(1400.0, 900.0)
+    .min_inner_size(1000.0, 600.0)
+    .resizable(true)
+    .decorations(true)
+    .build()
+    .map_err(|e| e.to_string())?;
+
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

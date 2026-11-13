@@ -1,5 +1,12 @@
 <script lang="ts">
-  import { schemaState, filteredEntities, loadSchema, type TableOrView } from '$lib/stores/schema.svelte.ts';
+  import {
+    schemaState,
+    filteredEntities,
+    loadSchema,
+    type TableOrView,
+    type TableColumn,
+    type TableIndex,
+  } from '$lib/stores/schema.svelte.ts';
   import { invoke } from '@tauri-apps/api/core';
   import { confirm, message } from '@tauri-apps/plugin-dialog';
   import { untrack } from 'svelte';
@@ -7,12 +14,14 @@
   import { savedQueriesState, loadSavedQueries, deleteSavedQuery, type SavedQuery } from '$lib/stores/savedQueries.svelte.ts';
   import { selectTableSql } from '$lib/sql';
   import BaseModal from '../Modal/BaseModal.svelte';
+  import ExportModal from '../ExportModal/index.svelte';
+  import ContextMenu, { type ContextMenuItem } from '../ContextMenu/index.svelte';
 
   interface Props {
     sessionId: string;
     connectionId?: string;
     connectionType?: string;
-    onOpenTable: (tableName: string, schema?: string) => void;
+    onOpenTable: (tableName: string, schema?: string, viewMode?: 'data' | 'structure') => void;
     onOpenQuery?: (sql: string) => void;
     onOpenErd?: () => void;
   }
@@ -24,6 +33,7 @@
   let historyError = $state<string | null>(null);
   let historyRequest = 0;
   let contextMenu = $state<{ x: number; y: number; entity: TableOrView } | null>(null);
+  let exportModalEntity = $state<TableOrView | null>(null);
 
   $effect(() => {
     if (sessionId) {
@@ -57,9 +67,9 @@
     } catch (e) { if (request === historyRequest) historyError = String(e); }
   }
 
-  function handleEntityClick(entity: TableOrView) {
+  function handleEntityClick(entity: TableOrView, viewMode: 'data' | 'structure' = 'data') {
     if (entity.entity_type === 'routine') return;
-    onOpenTable(entity.name, entity.schema ?? undefined);
+    onOpenTable(entity.name, entity.schema ?? undefined, viewMode);
   }
 
   function handleEntityContextMenu(e: MouseEvent, entity: TableOrView) {
@@ -68,13 +78,166 @@
   }
 
   function copyEntityName(entity: TableOrView) {
-    navigator.clipboard.writeText(entity.name);
+    void navigator.clipboard?.writeText(entity.name);
     contextMenu = null;
   }
 
   function copySelectQuery(entity: TableOrView) {
-    navigator.clipboard.writeText(selectTableSql(entity.name, entity.schema, connectionType, 100));
+    void navigator.clipboard?.writeText(selectTableSql(entity.name, entity.schema, connectionType, 100));
     contextMenu = null;
+  }
+
+  async function openDdlQuery(entity: TableOrView) {
+    contextMenu = null;
+    const quote = connectionType === 'mysql' || connectionType === 'mariadb' ? '`' : '"';
+    const fullName = entity.schema ? `${quote}${entity.schema}${quote}.${quote}${entity.name}${quote}` : `${quote}${entity.name}${quote}`;
+
+    if (entity.entity_type === 'view') {
+      onOpenQuery?.(`-- Definition for View: ${entity.name}\nSELECT * FROM ${fullName};`);
+      return;
+    }
+    if (entity.entity_type === 'routine') {
+      onOpenQuery?.(`-- Routine: ${entity.name}\n-- Execute or inspect routine\nSELECT * FROM ${fullName}();`);
+      return;
+    }
+
+    try {
+      const [cols, idxs, pks] = await Promise.all([
+        invoke<TableColumn[]>('list_columns', {
+          sessionId,
+          table: entity.name,
+          schema: entity.schema ?? null,
+        }),
+        invoke<TableIndex[]>('list_indexes', {
+          sessionId,
+          table: entity.name,
+          schema: entity.schema ?? null,
+        }),
+        invoke<string[]>('get_primary_keys', {
+          sessionId,
+          table: entity.name,
+          schema: entity.schema ?? null,
+        }),
+      ]);
+
+      const lines: string[] = [];
+      lines.push(`CREATE TABLE ${fullName} (`);
+      const colDefs = cols.map(c => {
+        let def = `  ${quote}${c.column_name}${quote} ${c.data_type}`;
+        if (pks.includes(c.column_name) && pks.length === 1) {
+          def += ' PRIMARY KEY';
+        }
+        if (!c.nullable && !pks.includes(c.column_name)) {
+          def += ' NOT NULL';
+        }
+        if (c.has_default && c.default_value) {
+          def += ` DEFAULT ${c.default_value}`;
+        }
+        return def;
+      });
+      if (pks.length > 1) {
+        const pkCols = pks.map(k => `${quote}${k}${quote}`).join(', ');
+        colDefs.push(`  PRIMARY KEY (${pkCols})`);
+      }
+      lines.push(colDefs.join(',\n'));
+      lines.push(');');
+
+      if (idxs && idxs.length > 0) {
+        lines.push('');
+        for (const idx of idxs) {
+          if (idx.primary) continue;
+          const idxCols = idx.columns.map((col) => `${quote}${col.name}${quote}`).join(', ');
+          const uniqueStr = idx.unique ? 'UNIQUE ' : '';
+          lines.push(`CREATE ${uniqueStr}INDEX ${quote}${idx.name}${quote} ON ${fullName} (${idxCols});`);
+        }
+      }
+      onOpenQuery?.(lines.join('\n'));
+    } catch (e) {
+      onOpenQuery?.(`-- Could not load columns: ${String(e)}\nSELECT * FROM ${fullName} LIMIT 100;`);
+    }
+  }
+
+  function getSidebarContextMenuItems(entity: TableOrView): ContextMenuItem[] {
+    const isTable = entity.entity_type === 'table';
+    const isRoutine = entity.entity_type === 'routine';
+
+    const items: ContextMenuItem[] = [
+      {
+        label: isTable ? 'View Data' : 'View Data',
+        icon: isTable ? '⊞' : '□',
+        disabled: isRoutine,
+        action: () => handleEntityClick(entity, 'data'),
+      },
+      {
+        label: 'View Structure',
+        icon: '⚙',
+        disabled: isRoutine,
+        action: () => handleEntityClick(entity, 'structure'),
+      },
+      {
+        label: 'Export to File…',
+        icon: '⇪',
+        disabled: isRoutine,
+        action: () => { exportModalEntity = entity; },
+      },
+      { separator: true },
+      {
+        label: 'Copy Name',
+        icon: '📋',
+        action: () => copyEntityName(entity),
+      },
+      {
+        label: 'Copy SELECT Query',
+        icon: '📋',
+        disabled: isRoutine,
+        action: () => copySelectQuery(entity),
+      },
+      { separator: true },
+      {
+        label: 'SQL: Select Top 100 Rows',
+        icon: '⚡',
+        disabled: isRoutine,
+        action: () => onOpenQuery?.(selectTableSql(entity.name, entity.schema, connectionType, 100)),
+      },
+      {
+        label: isRoutine ? 'SQL: View Definition' : 'SQL: View DDL / Create',
+        icon: '📜',
+        action: () => void openDdlQuery(entity),
+      },
+    ];
+
+    if (isTable) {
+      items.push({ separator: true });
+      items.push({
+        label: 'Rename Table…',
+        icon: '✎',
+        action: () => openRenameModal(entity),
+      });
+      items.push({
+        label: 'Duplicate Table…',
+        icon: '⇄',
+        action: () => openDuplicateModal(entity),
+      });
+      items.push({ separator: true });
+      items.push({
+        label: 'Truncate Table…',
+        icon: '⚠',
+        danger: true,
+        action: () => void handleTruncateTable(entity),
+      });
+    }
+
+    if (isTable || entity.entity_type === 'view') {
+      if (!isTable) items.push({ separator: true });
+      items.push({
+        label: `Drop ${entity.entity_type === 'view' ? 'View' : 'Table'}…`,
+        icon: '🗑',
+        danger: true,
+        action: () => void handleDropEntity(entity),
+      });
+    }
+
+    return items;
   }
 
   // Queries panel state
@@ -466,52 +629,21 @@
 
 <!-- Context menu -->
 {#if contextMenu}
-  <div
-    class="ctx-menu"
-    style="top: {contextMenu.y}px; left: {contextMenu.x}px"
-    role="menu"
-  >
-    <button class="ctx-menu__item" disabled={contextMenu.entity.entity_type === 'routine'} onclick={() => { handleEntityClick(contextMenu!.entity); contextMenu = null; }} role="menuitem">
-      Open Table
-    </button>
-    <button class="ctx-menu__item" onclick={() => {
-      const e = contextMenu!.entity;
-      onOpenQuery?.(selectTableSql(e.name, e.schema, connectionType, 100));
-      contextMenu = null;
-    }} role="menuitem">
-      Select Top 100
-    </button>
-    <div class="ctx-menu__sep"></div>
-    <button class="ctx-menu__item" onclick={() => copyEntityName(contextMenu!.entity)} role="menuitem">
-      Copy Name
-    </button>
-    <button class="ctx-menu__item" onclick={() => copySelectQuery(contextMenu!.entity)} role="menuitem">
-      Copy SELECT Query
-    </button>
-    {#if contextMenu.entity.entity_type === 'table'}
-      <div class="ctx-menu__sep"></div>
-      <button class="ctx-menu__item" onclick={() => openRenameModal(contextMenu!.entity)} role="menuitem">
-        Rename Table…
-      </button>
-      <button class="ctx-menu__item" onclick={() => openDuplicateModal(contextMenu!.entity)} role="menuitem">
-        Duplicate Table…
-      </button>
-    {/if}
-    {#if contextMenu.entity.entity_type === 'table'}
-      <div class="ctx-menu__sep"></div>
-      <button class="ctx-menu__item ctx-menu__item--danger" onclick={() => handleTruncateTable(contextMenu!.entity)} role="menuitem">
-        Truncate Table…
-      </button>
-    {/if}
-    {#if contextMenu.entity.entity_type === 'table' || contextMenu.entity.entity_type === 'view'}
-      {#if contextMenu.entity.entity_type !== 'table'}
-        <div class="ctx-menu__sep"></div>
-      {/if}
-      <button class="ctx-menu__item ctx-menu__item--danger" onclick={() => handleDropEntity(contextMenu!.entity)} role="menuitem">
-        Drop {contextMenu.entity.entity_type === 'view' ? 'View' : 'Table'}…
-      </button>
-    {/if}
-  </div>
+  <ContextMenu
+    items={getSidebarContextMenuItems(contextMenu.entity)}
+    x={contextMenu.x}
+    y={contextMenu.y}
+    onClose={() => { contextMenu = null; }}
+  />
+{/if}
+
+<!-- Export Table Modal -->
+{#if exportModalEntity}
+  <ExportModal
+    sessionId={sessionId}
+    sql={selectTableSql(exportModalEntity.name, exportModalEntity.schema, connectionType)}
+    onClose={() => { exportModalEntity = null; }}
+  />
 {/if}
 
 <!-- Rename Table Modal -->
@@ -827,38 +959,6 @@
     font-size: 0.6875rem;
     color: var(--text-muted);
     margin-top: 0.125rem;
-  }
-
-  .ctx-menu {
-    position: fixed;
-    z-index: 1000;
-    background: var(--bg-secondary);
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
-    min-width: 170px;
-    overflow: hidden;
-  }
-
-  .ctx-menu__item {
-    display: block;
-    width: 100%;
-    padding: 0.5rem 0.875rem;
-    background: none;
-    border: none;
-    color: var(--text-primary);
-    text-align: left;
-    font-size: 0.875rem;
-    cursor: pointer;
-  }
-  .ctx-menu__item:hover { background: var(--bg-hover); }
-  .ctx-menu__item--danger { color: #f87171; }
-  .ctx-menu__item--danger:hover { background: rgba(248, 113, 113, 0.12); color: #f87171; }
-
-  .ctx-menu__sep {
-    height: 1px;
-    background: var(--border);
-    margin: 0.25rem 0;
   }
 
   /* Modal Form styling */

@@ -8,6 +8,14 @@
   import ColumnFilterModal from './ColumnFilterModal.svelte';
   import TableProperties from './TableProperties.svelte';
   import ImportModal from '../ImportModal/index.svelte';
+  import ContextMenu, { type ContextMenuItem } from '../ContextMenu/index.svelte';
+  import {
+    formatAsInStatement,
+    formatAsMarkdownTable,
+    formatAsSqlInsert,
+    formatAsTsv,
+    formatAsCsv,
+  } from '$lib/clipboardFormats';
   import { setTabDirty, setTabBusy } from '$lib/stores/tabs.svelte.ts';
   import { loadColumns, type TableColumn } from '$lib/stores/schema.svelte.ts';
   import { selectTableSql } from '$lib/sql';
@@ -23,9 +31,10 @@
     schemaName?: string;
     connectionType?: string;
     readOnly?: boolean;
+    initialViewMode?: 'data' | 'structure';
     onNavigateFk?: (targetTable: string, targetColumn: string, value: any, schema?: string) => void;
   }
-  let { tabId, sessionId, tableName, schemaName, connectionType = 'generic', readOnly = false, onNavigateFk }: Props = $props();
+  let { tabId, sessionId, tableName, schemaName, connectionType = 'generic', readOnly = false, initialViewMode = 'data', onNavigateFk }: Props = $props();
   let fields = $state<QueryField[]>([]);
   let columns = $state<TableColumn[]>([]);
   let relations = $state<{ from_table: string; from_column: string; to_table: string; to_column: string; schema?: string | null }[]>([]);
@@ -52,6 +61,15 @@
   let showColumnPicker = $state(false);
   let visibleColumnNames = $state<string[] | null>(null);
   let viewMode = $state<'data' | 'structure'>('data');
+  let columnContextMenu = $state<{ x: number; y: number; field: QueryField; colIdx: number } | null>(null);
+
+  $effect(() => {
+    if (initialViewMode) {
+      untrack(() => {
+        viewMode = initialViewMode;
+      });
+    }
+  });
   let loadGeneration = 0;
   let navigating = false;
 
@@ -255,6 +273,222 @@
   function cellTitle(field: QueryField, value: JsonValue | undefined) {
     return [formatCellValue(value), cellWriteRestriction(field, value)].filter(Boolean).join('\n');
   }
+
+  let cellContextMenu = $state<{
+    x: number;
+    y: number;
+    rowIdx: number;
+    colIdx: number;
+    isNew?: boolean;
+  } | null>(null);
+
+  function handleCellContextMenu(e: MouseEvent, rowIdx: number, colIdx: number, isNew = false) {
+    e.preventDefault();
+    e.stopPropagation();
+    cellContextMenu = { x: e.clientX, y: e.clientY, rowIdx, colIdx, isNew };
+  }
+
+  function getCellContextMenuItems(): ContextMenuItem[] {
+    if (!cellContextMenu) return [];
+    const { rowIdx, colIdx, isNew } = cellContextMenu;
+    const field = fields[colIdx];
+    if (!field) return [];
+    const val = isNew ? newRows[rowIdx]?.[field.name] : displayValue(rowIdx, colIdx);
+    const canEdit = !isNew && cellCanWrite(rowIdx, colIdx);
+
+    const rowObj: Record<string, JsonValue> = {};
+    const rowVals = fields.map((f, idx) => {
+      const v = isNew ? newRows[rowIdx]?.[f.name] : displayValue(rowIdx, idx);
+      rowObj[f.name] = v;
+      return v;
+    });
+
+    const items: ContextMenuItem[] = [
+      {
+        label: 'Inspect in Slide-over',
+        icon: '⛶',
+        shortcut: 'Space',
+        action: () => {
+          inspectCellModal = { rowIdx, colIdx, isNew };
+        },
+      },
+    ];
+
+    if (canEdit && !field.generated) {
+      items.push({
+        label: 'Set to NULL',
+        icon: '∅',
+        action: () => {
+          const key = `${rowIdx},${colIdx}`;
+          const changes = { ...editedCells };
+          changes[key] = null;
+          editedCells = changes;
+        },
+      });
+    }
+
+    if (!isNew) {
+      items.push({ separator: true });
+      items.push({
+        label: `Filter by this value (${field.name} = ${formatValue(val)})`,
+        icon: '🔍',
+        action: () => {
+          const operator = val === null ? 'is_null' : 'equals';
+          activeFilters = [...activeFilters, {
+            id: Date.now(),
+            field: field.name,
+            operator,
+            value: val === null ? '' : String(val),
+            connector: 'and',
+          }];
+          void loadData(0, pageSize);
+        },
+      });
+      items.push({
+        label: `Filter excluding value (${field.name} ≠ ${formatValue(val)})`,
+        icon: '⊘',
+        action: () => {
+          const operator = val === null ? 'is_not_null' : 'not_equals';
+          activeFilters = [...activeFilters, {
+            id: Date.now(),
+            field: field.name,
+            operator,
+            value: val === null ? '' : String(val),
+            connector: 'and',
+          }];
+          void loadData(0, pageSize);
+        },
+      });
+    }
+
+    items.push({ separator: true });
+    items.push({
+      label: 'Copy Cell Value',
+      icon: '📋',
+      shortcut: 'Ctrl+C',
+      action: () => {
+        void navigator.clipboard?.writeText(val === null || val === undefined ? '' : String(val));
+      },
+    });
+    items.push({
+      label: 'Copy Column Name',
+      icon: '📋',
+      action: () => {
+        void navigator.clipboard?.writeText(field.name);
+      },
+    });
+    items.push({
+      label: 'Copy for IN statement',
+      icon: '📋',
+      action: () => {
+        void navigator.clipboard?.writeText(formatAsInStatement([val], connectionType));
+      },
+    });
+    items.push({
+      label: 'Copy as SQL INSERT',
+      icon: '📋',
+      action: () => {
+        void navigator.clipboard?.writeText(
+          formatAsSqlInsert(tableName, fields.map(f => f.name), rowVals, schemaName, connectionType)
+        );
+      },
+    });
+    items.push({
+      label: 'Copy as Markdown',
+      icon: '📋',
+      action: () => {
+        void navigator.clipboard?.writeText(
+          formatAsMarkdownTable(fields.map(f => f.name), [rowVals])
+        );
+      },
+    });
+    items.push({
+      label: 'Copy as TSV for Excel',
+      icon: '📋',
+      action: () => {
+        void navigator.clipboard?.writeText(
+          formatAsTsv([rowVals], fields.map(f => f.name))
+        );
+      },
+    });
+    items.push({
+      label: 'Copy Row as CSV',
+      icon: '📋',
+      action: () => {
+        void navigator.clipboard?.writeText(
+          formatAsCsv([rowVals], fields.map(f => f.name))
+        );
+      },
+    });
+    items.push({
+      label: 'Copy Row as JSON',
+      icon: '📋',
+      action: () => {
+        void navigator.clipboard?.writeText(JSON.stringify(rowObj, null, 2));
+      },
+    });
+
+    if (!readOnly && !isNew && rowCanWrite(rowIdx)) {
+      items.push({ separator: true });
+      items.push({
+        label: 'Delete Row',
+        icon: '🗑',
+        danger: true,
+        action: () => {
+          if (!deletedRows.includes(rowIdx)) {
+            deletedRows = [...deletedRows, rowIdx];
+          }
+        },
+      });
+    }
+
+    return items;
+  }
+
+  function handleHeaderContextMenu(e: MouseEvent, field: QueryField, colIdx: number) {
+    e.preventDefault();
+    e.stopPropagation();
+    columnContextMenu = { x: e.clientX, y: e.clientY, field, colIdx };
+  }
+
+  function getColumnContextMenuItems(): ContextMenuItem[] {
+    if (!columnContextMenu) return [];
+    const { field, colIdx } = columnContextMenu;
+    const colVals = rows.map((r) => r[colIdx]);
+
+    return [
+      {
+        label: 'Copy Column Name',
+        icon: '📋',
+        action: () => {
+          void navigator.clipboard?.writeText(field.name);
+        },
+      },
+      {
+        label: 'Copy Column Values as IN statement',
+        icon: '📋',
+        action: () => {
+          void navigator.clipboard?.writeText(formatAsInStatement(colVals, connectionType));
+        },
+      },
+      { separator: true },
+      {
+        label: `Hide Column "${field.name}"`,
+        icon: '👁',
+        action: () => {
+          const cur = visibleColumnNames ?? fields.map((f) => f.name);
+          visibleColumnNames = cur.filter((n) => n !== field.name);
+        },
+      },
+      {
+        label: 'Choose Columns…',
+        icon: '⊞',
+        action: () => {
+          showColumnPicker = true;
+        },
+      },
+    ];
+  }
 </script>
 
 <div class="table-view">
@@ -346,9 +580,17 @@
       <div class="grid-wrapper" role="grid" aria-label={tableName}>
         <div class="grid-header" role="row">
           <div class="grid-cell grid-cell--num" role="columnheader">#</div>
-          {#each fields as field}
+          {#each fields as field, colIdx}
             {#if visibleColumnNames === null || visibleColumnNames.includes(field.name)}
-              <div class="grid-cell grid-cell--header" role="columnheader" title={`${field.data_type ?? ''}${field.generated ? ' · generated (read-only)' : ''}`}>{field.name}{field.generated ? ' (generated)' : ''}</div>
+              <div
+                class="grid-cell grid-cell--header"
+                role="columnheader"
+                tabindex="-1"
+                title={`${field.data_type ?? ''}${field.generated ? ' · generated (read-only)' : ''}`}
+                oncontextmenu={(e) => handleHeaderContextMenu(e, field, colIdx)}
+              >
+                {field.name}{field.generated ? ' (generated)' : ''}
+              </div>
             {/if}
           {/each}
         </div>
@@ -363,7 +605,7 @@
                   {@const value = displayValue(rowIdx, colIdx)}
                   <div class="grid-cell" class:grid-cell--edited={Object.hasOwn(editedCells, `${rowIdx},${colIdx}`)} class:grid-cell--null={value === null} class:grid-cell--locked={!cellCanWrite(rowIdx, colIdx)} role="gridcell" aria-readonly={!cellCanWrite(rowIdx, colIdx)} tabindex="0"
                     ondblclick={() => beginEdit(rowIdx, colIdx)}
-                    oncontextmenu={(e) => { e.preventDefault(); inspectCellModal = { rowIdx, colIdx }; }}
+                    oncontextmenu={(e) => handleCellContextMenu(e, rowIdx, colIdx, false)}
                     onkeydown={(e) => { if (e.key === 'Enter') beginEdit(rowIdx, colIdx); }} title={cellTitle(field, value)}>
                     {#if value === null}
                       <span class="null-badge">NULL</span>
@@ -392,7 +634,7 @@
               <div class="grid-cell grid-cell--num" role="gridcell"><button class="toolbar-btn" disabled={busy || !!editCell} onclick={() => { newRows = newRows.filter((_, i) => i !== rowIdx); }} aria-label="Remove new row">×</button></div>
               {#each fields as field, colIdx}
                 {#if visibleColumnNames === null || visibleColumnNames.includes(field.name)}
-                  <div class="grid-cell" class:grid-cell--locked={!cellCanWrite(rowIdx, colIdx, true)} role="gridcell" aria-readonly={!cellCanWrite(rowIdx, colIdx, true)} tabindex="0" title={cellTitle(field, row[field.name])} ondblclick={() => beginEdit(rowIdx, colIdx, true)} oncontextmenu={(e) => { e.preventDefault(); inspectCellModal = { rowIdx, colIdx, isNew: true }; }} onkeydown={(e) => { if (e.key === 'Enter') beginEdit(rowIdx, colIdx, true); }}>{field.generated ? 'GENERATED' : formatValue(row[field.name])}</div>
+                  <div class="grid-cell" class:grid-cell--locked={!cellCanWrite(rowIdx, colIdx, true)} role="gridcell" aria-readonly={!cellCanWrite(rowIdx, colIdx, true)} tabindex="0" title={cellTitle(field, row[field.name])} ondblclick={() => beginEdit(rowIdx, colIdx, true)} oncontextmenu={(e) => handleCellContextMenu(e, rowIdx, colIdx, true)} onkeydown={(e) => { if (e.key === 'Enter') beginEdit(rowIdx, colIdx, true); }}>{field.generated ? 'GENERATED' : formatValue(row[field.name])}</div>
                 {/if}
               {/each}
             </div>
@@ -453,6 +695,24 @@
       visibleColumnNames = names.length === fields.length ? null : names;
     }}
     onClose={() => { showColumnPicker = false; }}
+  />
+{/if}
+
+{#if cellContextMenu}
+  <ContextMenu
+    items={getCellContextMenuItems()}
+    x={cellContextMenu.x}
+    y={cellContextMenu.y}
+    onClose={() => { cellContextMenu = null; }}
+  />
+{/if}
+
+{#if columnContextMenu}
+  <ContextMenu
+    items={getColumnContextMenuItems()}
+    x={columnContextMenu.x}
+    y={columnContextMenu.y}
+    onClose={() => { columnContextMenu = null; }}
   />
 {/if}
 

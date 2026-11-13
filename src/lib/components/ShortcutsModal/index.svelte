@@ -18,24 +18,40 @@
 
   const shortcuts: ShortcutItem[] = [
     // General
+    { category: 'General', keys: ['Ctrl', 'Shift', 'N'], description: 'Open new concurrent KanosClient window' },
     { category: 'General', keys: ['Ctrl', 'K'], description: 'Open Command Palette' },
+    { category: 'General', keys: ['Ctrl', 'Shift', 'P'], description: 'Open Command Palette (VS Code style)' },
+    { category: 'General', keys: ['Ctrl', 'B'], description: 'Toggle Sidebar visibility' },
+    { category: 'General', keys: ['F5'], description: 'Refresh Database Schema' },
+    { category: 'General', keys: ['Ctrl', 'R'], description: 'Refresh Database Schema' },
+    { category: 'General', keys: ['Ctrl', '='], description: 'Zoom In' },
+    { category: 'General', keys: ['Ctrl', '-'], description: 'Zoom Out' },
+    { category: 'General', keys: ['Ctrl', '0'], description: 'Reset Zoom (100%)' },
+    { category: 'General', keys: ['F11'], description: 'Toggle Full Screen' },
+    { category: 'General', keys: ['Ctrl', 'Shift', 'Q'], description: 'Disconnect active session' },
     { category: 'General', keys: ['Ctrl', '/'], description: 'Open Keyboard Shortcuts Reference' },
-    { category: 'General', keys: ['?'], description: 'Open Keyboard Shortcuts Reference' },
-    { category: 'General', keys: ['Esc'], description: 'Close modal, drawer, or palette' },
+    { category: 'General', keys: ['Esc'], description: 'Close modal, drawer, palette, or context menu' },
 
     // Navigation & Tabs
+    { category: 'Navigation', keys: ['Ctrl', 'N'], description: 'Open new SQL query tab' },
     { category: 'Navigation', keys: ['Ctrl', 'T'], description: 'Open new SQL query tab' },
     { category: 'Navigation', keys: ['Ctrl', 'W'], description: 'Close current active tab' },
+    { category: 'Navigation', keys: ['Ctrl', 'Tab'], description: 'Switch to next tab' },
+    { category: 'Navigation', keys: ['Ctrl', 'Shift', 'Tab'], description: 'Switch to previous tab' },
+    { category: 'Navigation', keys: ['Ctrl', '1…8'], description: 'Switch directly to tab 1–8' },
+    { category: 'Navigation', keys: ['Ctrl', '9'], description: 'Switch to last tab' },
+    { category: 'Navigation', keys: ['Right Click'], description: 'Tab context menu (close others, duplicate)' },
     { category: 'Navigation', keys: ['Arrow Left / Right'], description: 'Adjust sidebar width splitter' },
 
     // Query Editor
     { category: 'Editor', keys: ['Ctrl', 'Enter'], description: 'Execute current query or selection' },
     { category: 'Editor', keys: ['Cmd', 'Enter'], description: 'Execute current query (macOS)' },
     { category: 'Editor', keys: ['Ctrl', 'Space'], description: 'Trigger SQL autocomplete' },
+    { category: 'Editor', keys: ['Ctrl', 'Shift', 'F'], description: 'Format SQL query' },
 
     // Data Grid & Table View
+    { category: 'Data Grid', keys: ['Right Click'], description: 'Cell context menu (copy, filter, NULL, inspect)' },
     { category: 'Data Grid', keys: ['Double Click'], description: 'Edit selected cell value' },
-    { category: 'Data Grid', keys: ['Right Click'], description: 'Inspect cell in rich slideover' },
     { category: 'Data Grid', keys: ['Enter'], description: 'Commit cell edit value' },
   ];
 

@@ -12,7 +12,7 @@
 
   interface Props {
     value?: string;
-    theme?: 'light' | 'dark';
+    theme?: string;
     dialect?: 'postgres' | 'mysql' | 'sqlite' | 'mssql' | 'mongodb' | 'generic';
     tableNames?: string[];
     schema?: Record<string, string[]>;

@@ -1,5 +1,17 @@
 <script lang="ts">
-  import { tabState, addQueryTab, closeTab, setActive, moveTab } from '$lib/stores/tabs.svelte.ts';
+  import {
+    tabState,
+    addQueryTab,
+    closeTab,
+    setActive,
+    moveTab,
+    closeOtherTabs,
+    closeAllTabs,
+    closeTabsToRight,
+    duplicateTab,
+    type Tab,
+  } from '$lib/stores/tabs.svelte.ts';
+  import ContextMenu, { type ContextMenuItem } from '../ContextMenu/index.svelte';
 
   interface Props {
     connectionId?: string;
@@ -9,6 +21,7 @@
   let { connectionId, onNewTab }: Props = $props();
 
   let draggedIndex = $state<number | null>(null);
+  let contextMenu = $state<{ x: number; y: number; tab: Tab } | null>(null);
 
   const tabIcons: Record<string, string> = {
     query: '⌨',
@@ -20,6 +33,58 @@
   function handleClose(e: MouseEvent, id: string) {
     e.stopPropagation();
     closeTab(id);
+  }
+
+  function handleContextMenu(e: MouseEvent, tab: Tab) {
+    e.preventDefault();
+    e.stopPropagation();
+    contextMenu = { x: e.clientX, y: e.clientY, tab };
+  }
+
+  function getContextMenuItems(tab: Tab): ContextMenuItem[] {
+    const isOnly = tabState.tabs.length <= 1;
+    const tabIdx = tabState.tabs.findIndex((t) => t.id === tab.id);
+    const isLast = tabIdx === tabState.tabs.length - 1;
+
+    return [
+      {
+        label: 'Close Tab',
+        icon: '✕',
+        shortcut: 'Ctrl+W',
+        action: () => closeTab(tab.id),
+      },
+      {
+        label: 'Close Other Tabs',
+        icon: '⊘',
+        disabled: isOnly,
+        action: () => closeOtherTabs(tab.id),
+      },
+      {
+        label: 'Close All Tabs',
+        icon: '☒',
+        action: () => closeAllTabs(),
+      },
+      {
+        label: 'Close Tabs to the Right',
+        icon: '⇥',
+        disabled: isLast,
+        action: () => closeTabsToRight(tab.id),
+      },
+      { separator: true },
+      {
+        label: 'Duplicate Tab',
+        icon: '⧉',
+        disabled: tab.type === 'erd',
+        action: () => duplicateTab(tab.id),
+      },
+      {
+        label: tab.type === 'table' ? 'Copy Table Name' : 'Copy Tab Title',
+        icon: '📋',
+        action: () => {
+          void navigator.clipboard?.writeText(tab.type === 'table' && tab.tableName ? tab.tableName : tab.title);
+        },
+      },
+    ];
   }
 
   function handleDragStart(e: DragEvent, index: number) {
@@ -56,6 +121,7 @@
       ondragover={(e) => handleDragOver(e, i)}
       ondrop={(e) => handleDrop(e, i)}
       onclick={() => setActive(tab.id)}
+      oncontextmenu={(e) => handleContextMenu(e, tab)}
       role="tab"
       tabindex={tab.isActive ? 0 : -1}
       onkeydown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setActive(tab.id); } }}
@@ -87,6 +153,15 @@
     title="New Query Tab (Ctrl+T)"
     aria-label="New query tab"
   >+</button>
+
+  {#if contextMenu}
+    <ContextMenu
+      items={getContextMenuItems(contextMenu.tab)}
+      x={contextMenu.x}
+      y={contextMenu.y}
+      onClose={() => { contextMenu = null; }}
+    />
+  {/if}
 </div>
 
 <style>

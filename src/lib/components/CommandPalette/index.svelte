@@ -1,6 +1,7 @@
 <script lang="ts">
   import { schemaState } from '$lib/stores/schema.svelte.ts';
   import { onMount, untrack } from 'svelte';
+  import { AVAILABLE_THEMES, type ThemeId } from '$lib/themes';
 
   // ---------------------------------------------------------------------------
   // Props
@@ -14,9 +15,32 @@
     onOpenShortcuts?: () => void;
     onOpenDiff?: () => void;
     onRefreshSchema: () => void;
+    onSelectTheme?: (themeId: ThemeId) => void;
+    onNewWindow?: () => void;
+    onToggleSidebar?: () => void;
+    onToggleFullscreen?: () => void;
+    onZoomIn?: () => void;
+    onZoomOut?: () => void;
+    onResetZoom?: () => void;
   }
 
-  let { open, onClose, onOpenTable, onNewQuery, onOpenErd, onOpenShortcuts, onOpenDiff, onRefreshSchema }: Props = $props();
+  let {
+    open,
+    onClose,
+    onOpenTable,
+    onNewQuery,
+    onOpenErd,
+    onOpenShortcuts,
+    onOpenDiff,
+    onRefreshSchema,
+    onSelectTheme,
+    onNewWindow,
+    onToggleSidebar,
+    onToggleFullscreen,
+    onZoomIn,
+    onZoomOut,
+    onResetZoom,
+  }: Props = $props();
 
   // ---------------------------------------------------------------------------
   // State
@@ -41,13 +65,31 @@
     const items: PaletteItem[] = [];
 
     // Actions first
+    if (onNewWindow) {
+      items.push({
+        kind: 'action',
+        label: 'New Window',
+        description: 'Open a new concurrent KanosClient window (Ctrl+Shift+N)',
+        icon: '❐',
+        action: () => { onNewWindow(); onClose(); },
+      });
+    }
     items.push({
       kind: 'action',
       label: 'New Query Tab',
-      description: 'Open a blank SQL editor tab',
+      description: 'Open a blank SQL editor tab (Ctrl+N)',
       icon: '✦',
       action: () => { onNewQuery(); onClose(); },
     });
+    if (onToggleSidebar) {
+      items.push({
+        kind: 'action',
+        label: 'Toggle Sidebar',
+        description: 'Show or hide the database sidebar (Ctrl+B)',
+        icon: '▥',
+        action: () => { onToggleSidebar(); onClose(); },
+      });
+    }
     if (onOpenErd) {
       items.push({
         kind: 'action',
@@ -61,7 +103,7 @@
       items.push({
         kind: 'action',
         label: 'Keyboard Shortcuts',
-        description: 'View all keyboard shortcuts cheat sheet',
+        description: 'View all keyboard shortcuts cheat sheet (Ctrl+/)',
         icon: '⌨',
         action: () => { onOpenShortcuts(); onClose(); },
       });
@@ -74,6 +116,53 @@
         icon: 'Δ',
         action: () => { onOpenDiff(); onClose(); },
       });
+    }
+    if (onToggleFullscreen) {
+      items.push({
+        kind: 'action',
+        label: 'Toggle Full Screen',
+        description: 'Enter or exit full screen view (F11)',
+        icon: '⛶',
+        action: () => { onToggleFullscreen(); onClose(); },
+      });
+    }
+    if (onZoomIn) {
+      items.push({
+        kind: 'action',
+        label: 'Zoom In',
+        description: 'Increase UI display zoom level (Ctrl+=)',
+        icon: '🔍',
+        action: () => { onZoomIn(); onClose(); },
+      });
+    }
+    if (onZoomOut) {
+      items.push({
+        kind: 'action',
+        label: 'Zoom Out',
+        description: 'Decrease UI display zoom level (Ctrl+-)',
+        icon: '🔍',
+        action: () => { onZoomOut(); onClose(); },
+      });
+    }
+    if (onResetZoom) {
+      items.push({
+        kind: 'action',
+        label: 'Reset Zoom',
+        description: 'Reset display zoom back to 100% (Ctrl+0)',
+        icon: '🔍',
+        action: () => { onResetZoom(); onClose(); },
+      });
+    }
+    if (onSelectTheme) {
+      for (const th of AVAILABLE_THEMES) {
+        items.push({
+          kind: 'action',
+          label: `Color Theme: ${th.name}`,
+          description: `Switch UI and SQL editor theme to ${th.name}`,
+          icon: th.category === 'dark' ? '🌙' : '☀',
+          action: () => { onSelectTheme(th.id); onClose(); },
+        });
+      }
     }
     items.push({
       kind: 'action',
@@ -314,12 +403,12 @@
     max-height: 72vh;
     display: flex;
     flex-direction: column;
-    background: var(--bg-secondary, #1e1e2e);
-    border: 1px solid var(--border-color, #3a3a4e);
+    background: var(--bg-primary);
+    border: 1px solid var(--border);
     border-radius: 10px;
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.25), 0 2px 8px rgba(0, 0, 0, 0.08);
     overflow: hidden;
-    color: var(--text-primary, #cdd6f4);
+    color: var(--text-primary);
   }
 
   /* ---- Search row ---- */
@@ -328,12 +417,14 @@
     align-items: center;
     gap: 0.5rem;
     padding: 0.75rem 1rem;
-    border-bottom: 1px solid var(--border-color, #3a3a4e);
+    background: var(--bg-secondary);
+    border-bottom: 1px solid var(--border);
   }
 
   .cp-search-icon {
     font-size: 1.1rem;
-    opacity: 0.5;
+    opacity: 0.6;
+    color: var(--text-primary);
     flex-shrink: 0;
   }
 
@@ -342,22 +433,22 @@
     background: transparent;
     border: none;
     outline: none;
-    color: inherit;
+    color: var(--text-primary);
     font-size: 1rem;
     font-family: inherit;
   }
 
   .cp-input::placeholder {
-    color: var(--text-muted, #6c7086);
+    color: var(--text-muted);
   }
 
   .cp-esc-hint {
     padding: 2px 6px;
     border-radius: 4px;
     font-size: 0.7rem;
-    background: var(--bg-hover, #2a2a3e);
-    color: var(--text-muted, #6c7086);
-    border: 1px solid var(--border-color, #3a3a4e);
+    background: var(--bg-hover);
+    color: var(--text-muted);
+    border: 1px solid var(--border);
     cursor: default;
   }
 
@@ -368,11 +459,12 @@
     list-style: none;
     margin: 0;
     padding: 0.4rem 0;
+    background: var(--bg-primary);
   }
 
   .cp-empty {
     padding: 1.2rem 1rem;
-    color: var(--text-muted, #6c7086);
+    color: var(--text-muted);
     font-size: 0.9rem;
     text-align: center;
   }
@@ -385,11 +477,12 @@
     cursor: pointer;
     transition: background 0.08s;
     border-radius: 0;
+    color: var(--text-primary);
   }
 
   .cp-item:hover,
   .cp-item--active {
-    background: var(--bg-hover, #2a2a3e);
+    background: var(--bg-hover);
   }
 
   .cp-item__icon {
@@ -397,7 +490,8 @@
     width: 1.4rem;
     text-align: center;
     flex-shrink: 0;
-    opacity: 0.7;
+    opacity: 0.75;
+    color: var(--accent);
   }
 
   .cp-item__body {
@@ -413,11 +507,12 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    color: var(--text-primary);
   }
 
   .cp-item__desc {
     font-size: 0.75rem;
-    color: var(--text-muted, #6c7086);
+    color: var(--text-muted);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -425,22 +520,29 @@
 
   .cp-item__badge {
     font-size: 0.65rem;
-    padding: 1px 6px;
+    padding: 2px 6px;
     border-radius: 4px;
     text-transform: uppercase;
     letter-spacing: 0.04em;
+    font-weight: 600;
     flex-shrink: 0;
   }
 
-  .cp-item__badge--table   { background: #1a3a2a; color: #4caf77; }
-  .cp-item__badge--view    { background: #1a2a3a; color: #4a9fd4; }
-  .cp-item__badge--action  { background: #2a1a3a; color: #a46fd4; }
+  .cp-item__badge--table   { background: rgba(16, 185, 129, 0.14); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.28); }
+  .cp-item__badge--view    { background: rgba(59, 130, 246, 0.14); color: #3b82f6; border: 1px solid rgba(59, 130, 246, 0.28); }
+  .cp-item__badge--action  { background: rgba(139, 92, 246, 0.14); color: #8b5cf6; border: 1px solid rgba(139, 92, 246, 0.28); }
+
+  :global([data-theme="light"]) .cp-item__badge--table  { color: #047857; }
+  :global([data-theme="light"]) .cp-item__badge--view   { color: #1d4ed8; }
+  :global([data-theme="light"]) .cp-item__badge--action { color: #6d28d9; }
 
   /* Highlight chars */
   :global(.cp-hl) {
-    background: transparent;
-    color: var(--accent, #cba6f7);
+    background: var(--bg-selected, rgba(99, 102, 241, 0.15));
+    color: var(--accent);
     font-weight: 700;
+    border-radius: 2px;
+    padding: 0 1px;
   }
 
   /* ---- Footer ---- */
@@ -449,17 +551,19 @@
     gap: 1.2rem;
     align-items: center;
     padding: 0.4rem 1rem;
-    border-top: 1px solid var(--border-color, #3a3a4e);
+    border-top: 1px solid var(--border);
+    background: var(--bg-secondary);
     font-size: 0.72rem;
-    color: var(--text-muted, #6c7086);
+    color: var(--text-muted);
   }
 
   .cp-footer kbd {
     display: inline-block;
     padding: 1px 5px;
     border-radius: 3px;
-    background: var(--bg-hover, #2a2a3e);
-    border: 1px solid var(--border-color, #3a3a4e);
+    background: var(--bg-primary);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
     font-size: 0.7rem;
     font-family: inherit;
     margin-right: 2px;
