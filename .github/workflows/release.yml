@@ -62,12 +62,11 @@ jobs:
             path: |
               src-tauri/target/release/bundle/msi/*.msi
               src-tauri/target/release/bundle/nsis/*.exe
-          - os: windows-latest
+          - os: windows-11-arm
             name: Windows ARM64 (EXE)
             bundle: nsis
-            target: aarch64-pc-windows-msvc
             artifact: windows-arm64
-            path: src-tauri/target/aarch64-pc-windows-msvc/release/bundle/nsis/*.exe
+            path: src-tauri/target/release/bundle/nsis/*.exe
           - os: macos-latest
             name: macOS (DMG)
             bundle: dmg
@@ -131,7 +130,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          gh release create "$RELEASE_TAG" release-assets/* \
+          mkdir -p dist-assets
+          find release-assets -type f -exec cp {} dist-assets/ \;
+          gh release create "$RELEASE_TAG" dist-assets/* \
             --draft \
             --clobber \
             --title "KanosClient $RELEASE_TAG" \
