@@ -1,9 +1,12 @@
 <script lang="ts">
   import { schemaState, filteredEntities, loadSchema, type TableOrView } from '$lib/stores/schema.svelte.ts';
   import { invoke } from '@tauri-apps/api/core';
+  import { confirm, message } from '@tauri-apps/plugin-dialog';
   import { untrack } from 'svelte';
   import { historyState, type HistoryEntry } from '$lib/stores/history.svelte.ts';
+  import { savedQueriesState, loadSavedQueries, deleteSavedQuery, type SavedQuery } from '$lib/stores/savedQueries.svelte.ts';
   import { selectTableSql } from '$lib/sql';
+  import BaseModal from '../Modal/BaseModal.svelte';
 
   interface Props {
     sessionId: string;
@@ -11,9 +14,10 @@
     connectionType?: string;
     onOpenTable: (tableName: string, schema?: string) => void;
     onOpenQuery?: (sql: string) => void;
+    onOpenErd?: () => void;
   }
 
-  let { sessionId, connectionId, connectionType = 'generic', onOpenTable, onOpenQuery }: Props = $props();
+  let { sessionId, connectionId, connectionType = 'generic', onOpenTable, onOpenQuery, onOpenErd }: Props = $props();
 
   let activePanel = $state<'tables' | 'history' | 'queries'>('tables');
   let history = $state<HistoryEntry[]>([]);
@@ -33,6 +37,14 @@
       historyState.revision;
       const id = connectionId;
       untrack(() => void loadHistory(id));
+    }
+  });
+
+  $effect(() => {
+    if (activePanel === 'queries') {
+      savedQueriesState.revision;
+      const id = connectionId;
+      untrack(() => void loadSavedQueries(id));
     }
   });
 
@@ -63,6 +75,190 @@
   function copySelectQuery(entity: TableOrView) {
     navigator.clipboard.writeText(selectTableSql(entity.name, entity.schema, connectionType, 100));
     contextMenu = null;
+  }
+
+  // Queries panel state
+  let querySearch = $state('');
+  let createQueryModalOpen = $state(false);
+  let newQueryTitle = $state('');
+  let newQuerySql = $state('');
+  let queryActionBusy = $state(false);
+
+  const filteredSavedQueries = $derived(
+    savedQueriesState.queries.filter(q =>
+      q.title.toLowerCase().includes(querySearch.trim().toLowerCase()) ||
+      q.sql.toLowerCase().includes(querySearch.trim().toLowerCase())
+    )
+  );
+
+  async function handleCreateSavedQuery() {
+    if (!newQueryTitle.trim() || !newQuerySql.trim() || queryActionBusy) return;
+    queryActionBusy = true;
+    try {
+      await invoke('save_query', {
+        id: null,
+        connectionId: connectionId ?? null,
+        title: newQueryTitle.trim(),
+        sql: newQuerySql.trim(),
+      });
+      createQueryModalOpen = false;
+      newQueryTitle = '';
+      newQuerySql = '';
+      void loadSavedQueries(connectionId);
+    } catch (e) {
+      await message(`Failed to save query: ${String(e)}`, { title: 'Error', kind: 'error' });
+    } finally {
+      queryActionBusy = false;
+    }
+  }
+
+  async function handleDeleteSavedQuery(e: MouseEvent, q: SavedQuery) {
+    e.stopPropagation();
+    const confirmed = await confirm(`Delete saved query "${q.title}"?`, {
+      title: 'Delete Query',
+      kind: 'warning',
+    });
+    if (!confirmed) return;
+    try {
+      await deleteSavedQuery(q.id, connectionId);
+    } catch (err) {
+      await message(`Failed to delete query: ${String(err)}`, { title: 'Error', kind: 'error' });
+    }
+  }
+  // Modals state
+  let renameModalOpen = $state(false);
+  let duplicateModalOpen = $state(false);
+  let selectedEntityForAction = $state<TableOrView | null>(null);
+  let actionNewName = $state('');
+  let actionWithData = $state(true);
+  let actionBusy = $state(false);
+
+  function openRenameModal(entity: TableOrView) {
+    contextMenu = null;
+    selectedEntityForAction = entity;
+    actionNewName = entity.name;
+    renameModalOpen = true;
+  }
+
+  function openDuplicateModal(entity: TableOrView) {
+    contextMenu = null;
+    selectedEntityForAction = entity;
+    actionNewName = `${entity.name}_copy`;
+    actionWithData = true;
+    duplicateModalOpen = true;
+  }
+
+  async function executeRename() {
+    if (!selectedEntityForAction || !actionNewName.trim() || actionBusy) return;
+    actionBusy = true;
+    const entity = selectedEntityForAction;
+    const oldName = entity.name;
+    const newName = actionNewName.trim();
+    const quote = connectionType === 'mysql' || connectionType === 'mariadb' ? '`' : '"';
+
+    let sql = '';
+    if (connectionType === 'sqlite') {
+      sql = `ALTER TABLE ${quote}${oldName}${quote} RENAME TO ${quote}${newName}${quote};`;
+    } else if (connectionType === 'postgres') {
+      const oldFull = entity.schema ? `"${entity.schema}"."${oldName}"` : `"${oldName}"`;
+      sql = `ALTER TABLE ${oldFull} RENAME TO "${newName}";`;
+    } else if (connectionType === 'mysql' || connectionType === 'mariadb') {
+      const oldFull = entity.schema ? `\`${entity.schema}\`.\`${oldName}\`` : `\`${oldName}\``;
+      const newFull = entity.schema ? `\`${entity.schema}\`.\`${newName}\`` : `\`${newName}\``;
+      sql = `RENAME TABLE ${oldFull} TO ${newFull};`;
+    } else {
+      sql = `ALTER TABLE "${oldName}" RENAME TO "${newName}";`;
+    }
+
+    try {
+      await invoke('execute_query', { sessionId, sql });
+      renameModalOpen = false;
+      void loadSchema(sessionId);
+    } catch (e) {
+      await message(`Rename failed: ${String(e)}`, { title: 'Error', kind: 'error' });
+    } finally {
+      actionBusy = false;
+    }
+  }
+
+  async function executeDuplicate() {
+    if (!selectedEntityForAction || !actionNewName.trim() || actionBusy) return;
+    actionBusy = true;
+    const entity = selectedEntityForAction;
+    const oldName = entity.name;
+    const newName = actionNewName.trim();
+    const quote = connectionType === 'mysql' || connectionType === 'mariadb' ? '`' : '"';
+    const oldFull = entity.schema ? `${quote}${entity.schema}${quote}.${quote}${oldName}${quote}` : `${quote}${oldName}${quote}`;
+    const newFull = entity.schema ? `${quote}${entity.schema}${quote}.${quote}${newName}${quote}` : `${quote}${newName}${quote}`;
+
+    let sql = '';
+    if (connectionType === 'sqlite' || connectionType === 'postgres') {
+      if (actionWithData) {
+        sql = `CREATE TABLE ${newFull} AS SELECT * FROM ${oldFull};`;
+      } else {
+        sql = `CREATE TABLE ${newFull} AS SELECT * FROM ${oldFull} WHERE 1=0;`;
+      }
+    } else if (connectionType === 'mysql' || connectionType === 'mariadb') {
+      if (actionWithData) {
+        sql = `CREATE TABLE ${newFull} LIKE ${oldFull};\nINSERT INTO ${newFull} SELECT * FROM ${oldFull};`;
+      } else {
+        sql = `CREATE TABLE ${newFull} LIKE ${oldFull};`;
+      }
+    } else {
+      sql = `CREATE TABLE ${newFull} AS SELECT * FROM ${oldFull};`;
+    }
+
+    try {
+      await invoke('execute_query', { sessionId, sql });
+      duplicateModalOpen = false;
+      void loadSchema(sessionId);
+    } catch (e) {
+      await message(`Duplicate failed: ${String(e)}`, { title: 'Error', kind: 'error' });
+    } finally {
+      actionBusy = false;
+    }
+  }
+
+  async function handleTruncateTable(entity: TableOrView) {
+    contextMenu = null;
+    const isSqlite = connectionType === 'sqlite';
+    const quote = connectionType === 'mysql' || connectionType === 'mariadb' ? '`' : '"';
+    const fullName = entity.schema ? `${quote}${entity.schema}${quote}.${quote}${entity.name}${quote}` : `${quote}${entity.name}${quote}`;
+
+    const confirmed = await confirm(
+      `Are you sure you want to truncate table "${entity.name}"? All data will be permanently deleted.`,
+      { title: `Truncate ${entity.name}`, kind: 'warning' }
+    );
+    if (!confirmed) return;
+
+    const sql = isSqlite ? `DELETE FROM ${fullName};` : `TRUNCATE TABLE ${fullName};`;
+    try {
+      await invoke('execute_query', { sessionId, sql });
+      void loadSchema(sessionId);
+    } catch (e) {
+      await message(`Truncate failed: ${String(e)}`, { title: 'Error', kind: 'error' });
+    }
+  }
+
+  async function handleDropEntity(entity: TableOrView) {
+    contextMenu = null;
+    const quote = connectionType === 'mysql' || connectionType === 'mariadb' ? '`' : '"';
+    const fullName = entity.schema ? `${quote}${entity.schema}${quote}.${quote}${entity.name}${quote}` : `${quote}${entity.name}${quote}`;
+    const typeLabel = entity.entity_type === 'view' ? 'VIEW' : 'TABLE';
+
+    const confirmed = await confirm(
+      `Are you sure you want to DROP ${typeLabel.toLowerCase()} "${entity.name}"? This cannot be undone.`,
+      { title: `Drop ${entity.name}`, kind: 'warning' }
+    );
+    if (!confirmed) return;
+
+    const sql = `DROP ${typeLabel} ${fullName};`;
+    try {
+      await invoke('execute_query', { sessionId, sql });
+      void loadSchema(sessionId);
+    } catch (e) {
+      await message(`Drop failed: ${String(e)}`, { title: 'Error', kind: 'error' });
+    }
   }
 
   const entityIcon: Record<string, string> = {
@@ -134,6 +330,15 @@
         <label class="sidebar__filter-check">
           <input type="checkbox" bind:checked={schemaState.showRoutines} /> Routines
         </label>
+        {#if onOpenErd}
+          <button
+            class="sidebar__erd-btn"
+            onclick={onOpenErd}
+            title="Open ERD Visualizer"
+          >
+            ☍ ERD
+          </button>
+        {/if}
       </div>
 
       <!-- Entity list -->
@@ -196,10 +401,65 @@
     </div>
   {/if}
 
-  <!-- Queries panel (placeholder) -->
+  <!-- Queries panel -->
   {#if activePanel === 'queries'}
     <div class="sidebar__panel">
-      <div class="sidebar__empty">Saved queries coming soon</div>
+      <div class="sidebar__search-row">
+        <input
+          class="sidebar__search"
+          type="text"
+          placeholder="Filter saved queries…"
+          bind:value={querySearch}
+          aria-label="Filter saved queries"
+        />
+        <button
+          class="sidebar__refresh"
+          onclick={() => {
+            newQueryTitle = '';
+            newQuerySql = 'SELECT * FROM ';
+            createQueryModalOpen = true;
+          }}
+          title="New saved query"
+        >
+          ＋ New
+        </button>
+      </div>
+
+      <div class="sidebar__entity-list">
+        {#if savedQueriesState.isLoading}
+          <div class="sidebar__loading">Loading saved queries…</div>
+        {:else if savedQueriesState.error}
+          <div class="sidebar__empty" role="alert">{savedQueriesState.error}</div>
+        {:else if filteredSavedQueries.length === 0}
+          <div class="sidebar__empty">
+            {querySearch ? 'No matching saved queries' : 'No saved queries yet. Click ＋ New to create one.'}
+          </div>
+        {:else}
+          {#each filteredSavedQueries as q (q.id)}
+            <div
+              class="sidebar__saved-query-item"
+              role="button"
+              tabindex="0"
+              onclick={() => onOpenQuery?.(q.sql)}
+              onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpenQuery?.(q.sql); } }}
+              title={q.sql}
+            >
+              <div class="sidebar__saved-query-header">
+                <span class="sidebar__saved-query-title">{q.title}</span>
+                <button
+                  class="sidebar__saved-query-del"
+                  onclick={(e) => handleDeleteSavedQuery(e, q)}
+                  title="Delete query"
+                  aria-label="Delete saved query {q.title}"
+                >
+                  ✕
+                </button>
+              </div>
+              <div class="sidebar__saved-query-sql">{q.sql.slice(0, 70)}{q.sql.length > 70 ? '…' : ''}</div>
+            </div>
+          {/each}
+        {/if}
+      </div>
     </div>
   {/if}
 </div>
@@ -228,8 +488,167 @@
     <button class="ctx-menu__item" onclick={() => copySelectQuery(contextMenu!.entity)} role="menuitem">
       Copy SELECT Query
     </button>
+    {#if contextMenu.entity.entity_type === 'table'}
+      <div class="ctx-menu__sep"></div>
+      <button class="ctx-menu__item" onclick={() => openRenameModal(contextMenu!.entity)} role="menuitem">
+        Rename Table…
+      </button>
+      <button class="ctx-menu__item" onclick={() => openDuplicateModal(contextMenu!.entity)} role="menuitem">
+        Duplicate Table…
+      </button>
+    {/if}
+    {#if contextMenu.entity.entity_type === 'table'}
+      <div class="ctx-menu__sep"></div>
+      <button class="ctx-menu__item ctx-menu__item--danger" onclick={() => handleTruncateTable(contextMenu!.entity)} role="menuitem">
+        Truncate Table…
+      </button>
+    {/if}
+    {#if contextMenu.entity.entity_type === 'table' || contextMenu.entity.entity_type === 'view'}
+      {#if contextMenu.entity.entity_type !== 'table'}
+        <div class="ctx-menu__sep"></div>
+      {/if}
+      <button class="ctx-menu__item ctx-menu__item--danger" onclick={() => handleDropEntity(contextMenu!.entity)} role="menuitem">
+        Drop {contextMenu.entity.entity_type === 'view' ? 'View' : 'Table'}…
+      </button>
+    {/if}
   </div>
 {/if}
+
+<!-- Rename Table Modal -->
+<BaseModal
+  title="Rename Table"
+  open={renameModalOpen}
+  onClose={() => { if (!actionBusy) renameModalOpen = false; }}
+>
+  <form onsubmit={(e) => { e.preventDefault(); void executeRename(); }}>
+    <div class="modal-form-group">
+      <label for="rename-input">New Table Name</label>
+      <input
+        id="rename-input"
+        type="text"
+        bind:value={actionNewName}
+        disabled={actionBusy}
+        required
+        class="modal-input"
+      />
+    </div>
+    <div class="modal-actions">
+      <button
+        type="button"
+        class="modal-btn modal-btn--secondary"
+        onclick={() => { renameModalOpen = false; }}
+        disabled={actionBusy}
+      >
+        Cancel
+      </button>
+      <button
+        type="submit"
+        class="modal-btn modal-btn--primary"
+        disabled={actionBusy || !actionNewName.trim() || actionNewName === selectedEntityForAction?.name}
+      >
+        {actionBusy ? 'Renaming…' : 'Rename'}
+      </button>
+    </div>
+  </form>
+</BaseModal>
+
+<!-- Duplicate Table Modal -->
+<BaseModal
+  title="Duplicate Table"
+  open={duplicateModalOpen}
+  onClose={() => { if (!actionBusy) duplicateModalOpen = false; }}
+>
+  <form onsubmit={(e) => { e.preventDefault(); void executeDuplicate(); }}>
+    <div class="modal-form-group">
+      <label for="duplicate-input">New Table Name</label>
+      <input
+        id="duplicate-input"
+        type="text"
+        bind:value={actionNewName}
+        disabled={actionBusy}
+        required
+        class="modal-input"
+      />
+    </div>
+    <div class="modal-form-group modal-form-group--checkbox">
+      <label class="modal-checkbox-label">
+        <input
+          type="checkbox"
+          bind:checked={actionWithData}
+          disabled={actionBusy}
+        />
+        <span>Include existing table data</span>
+      </label>
+    </div>
+    <div class="modal-actions">
+      <button
+        type="button"
+        class="modal-btn modal-btn--secondary"
+        onclick={() => { duplicateModalOpen = false; }}
+        disabled={actionBusy}
+      >
+        Cancel
+      </button>
+      <button
+        type="submit"
+        class="modal-btn modal-btn--primary"
+        disabled={actionBusy || !actionNewName.trim()}
+      >
+        {actionBusy ? 'Duplicating…' : 'Duplicate'}
+      </button>
+    </div>
+  </form>
+</BaseModal>
+
+<!-- Create Saved Query Modal -->
+<BaseModal
+  title="Save Query"
+  open={createQueryModalOpen}
+  onClose={() => { if (!queryActionBusy) createQueryModalOpen = false; }}
+>
+  <form onsubmit={(e) => { e.preventDefault(); void handleCreateSavedQuery(); }}>
+    <div class="modal-form-group">
+      <label for="query-title-input">Query Title</label>
+      <input
+        id="query-title-input"
+        type="text"
+        bind:value={newQueryTitle}
+        disabled={queryActionBusy}
+        placeholder="e.g. Active Users Count"
+        required
+        class="modal-input"
+      />
+    </div>
+    <div class="modal-form-group">
+      <label for="query-sql-input">SQL Statement</label>
+      <textarea
+        id="query-sql-input"
+        bind:value={newQuerySql}
+        disabled={queryActionBusy}
+        rows={4}
+        required
+        class="modal-input modal-textarea"
+      ></textarea>
+    </div>
+    <div class="modal-actions">
+      <button
+        type="button"
+        class="modal-btn modal-btn--secondary"
+        onclick={() => { createQueryModalOpen = false; }}
+        disabled={queryActionBusy}
+      >
+        Cancel
+      </button>
+      <button
+        type="submit"
+        class="modal-btn modal-btn--primary"
+        disabled={queryActionBusy || !newQueryTitle.trim() || !newQuerySql.trim()}
+      >
+        {queryActionBusy ? 'Saving…' : 'Save Query'}
+      </button>
+    </div>
+  </form>
+</BaseModal>
 
 <style>
   .sidebar {
@@ -315,6 +734,22 @@
     font-size: 0.75rem;
     color: var(--text-muted);
     cursor: pointer;
+  }
+
+  .sidebar__erd-btn {
+    margin-left: auto;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-size: 0.7rem;
+    color: var(--accent);
+    padding: 1px 6px;
+    cursor: pointer;
+    font-weight: 500;
+  }
+
+  .sidebar__erd-btn:hover {
+    background: var(--bg-hover);
   }
 
   .sidebar__entity-list {
@@ -417,10 +852,138 @@
     cursor: pointer;
   }
   .ctx-menu__item:hover { background: var(--bg-hover); }
+  .ctx-menu__item--danger { color: #f87171; }
+  .ctx-menu__item--danger:hover { background: rgba(248, 113, 113, 0.12); color: #f87171; }
 
   .ctx-menu__sep {
     height: 1px;
     background: var(--border);
     margin: 0.25rem 0;
+  }
+
+  /* Modal Form styling */
+  .modal-form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 1rem;
+  }
+
+  .modal-form-group label {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+  }
+
+  .modal-input {
+    background: var(--bg-primary);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 6px 10px;
+    color: var(--text-primary);
+    font-size: 0.875rem;
+    outline: none;
+  }
+
+  .modal-input:focus {
+    border-color: var(--accent);
+  }
+
+  .modal-form-group--checkbox {
+    margin-bottom: 1.25rem;
+  }
+
+  .modal-checkbox-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    font-size: 0.85rem !important;
+    color: var(--text-primary) !important;
+  }
+
+  .modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .modal-btn {
+    padding: 6px 14px;
+    border-radius: 4px;
+    font-size: 0.8rem;
+    cursor: pointer;
+    border: none;
+    font-weight: 500;
+  }
+
+  .modal-btn--secondary {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+  }
+
+  .modal-btn--primary {
+    background: var(--accent);
+    color: #fff;
+  }
+
+  .modal-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .modal-textarea {
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    resize: vertical;
+  }
+
+  /* Saved queries item styling */
+  .sidebar__saved-query-item {
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .sidebar__saved-query-item:hover {
+    background: var(--bg-hover);
+  }
+
+  .sidebar__saved-query-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .sidebar__saved-query-title {
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--text-primary);
+  }
+
+  .sidebar__saved-query-del {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 0.75rem;
+    padding: 2px 4px;
+    border-radius: 3px;
+  }
+
+  .sidebar__saved-query-del:hover {
+    background: rgba(248, 113, 113, 0.15);
+    color: #f87171;
+  }
+
+  .sidebar__saved-query-sql {
+    font-size: 0.75rem;
+    font-family: var(--font-mono);
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 </style>

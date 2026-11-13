@@ -617,7 +617,7 @@ impl DatabaseDriver for MongoDriver {
         let db = client.database(db_name);
         let start = Instant::now();
 
-        if let Some(coll_name) = cmd_doc.get_str("find").ok() {
+        if let Ok(coll_name) = cmd_doc.get_str("find") {
             let collection = db.collection::<Document>(coll_name);
             let filter = cmd_doc.get_document("filter").cloned().unwrap_or_default();
             let limit = cmd_doc.get_i64("limit").unwrap_or(100);
@@ -649,7 +649,7 @@ impl DatabaseDriver for MongoDriver {
             return Ok(vec![Self::query_result(docs, start)]);
         }
 
-        if let Some(coll_name) = cmd_doc.get_str("aggregate").ok() {
+        if let Ok(coll_name) = cmd_doc.get_str("aggregate") {
             let pipeline = cmd_doc
                 .get_array("pipeline")
                 .map_err(|_| {
@@ -677,7 +677,7 @@ impl DatabaseDriver for MongoDriver {
             return Ok(vec![Self::query_result(docs, start)]);
         }
 
-        if let Some(coll_name) = cmd_doc.get_str("insertOne").ok() {
+        if let Ok(coll_name) = cmd_doc.get_str("insertOne") {
             let collection = db.collection::<Document>(coll_name);
             let doc = cmd_doc
                 .get_document("document")
@@ -703,7 +703,7 @@ impl DatabaseDriver for MongoDriver {
             }]);
         }
 
-        if let Some(coll_name) = cmd_doc.get_str("deleteOne").ok() {
+        if let Ok(coll_name) = cmd_doc.get_str("deleteOne") {
             let collection = db.collection::<Document>(coll_name);
             let filter = cmd_doc.get_document("filter").cloned().unwrap_or_default();
             let result = collection

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core';
+  import { confirm } from '@tauri-apps/plugin-dialog';
   import Editor from './Editor.svelte';
   import ResultsGrid from '../ResultsTable/ResultsGrid.svelte';
   import ExportModal from '../ExportModal/index.svelte';
@@ -27,11 +28,21 @@
   let queryError = $state<string | null>(null);
   let historyError = $state<string | null>(null);
   let isRunning = $state(false);
+  let activeQueryId = $state<string | null>(null);
   let showExport = $state(false);
   let lastSql = $state('');
   const result = $derived(queryResults[resultIndex]);
   const queryAllowed = $derived(canExecuteQueries(connectionType, readOnly));
   const tableNames = $derived([...schemaState.tables, ...schemaState.views].map(t => t.name));
+  const schemaColumns = $derived.by(() => {
+    const map: Record<string, string[]> = {};
+    for (const t of schemaState.tables) {
+      if (schemaState.columnsByTable?.[t.name]) {
+        map[t.name] = schemaState.columnsByTable[t.name].map(c => c.column_name);
+      }
+    }
+    return map;
+  });
   const dialectMap = { postgres: 'postgres', mysql: 'mysql', mariadb: 'mysql', sqlite: 'sqlite', sql_server: 'mssql', mongodb: 'mongodb' } as const;
   const dialect = $derived(dialectMap[connectionType as keyof typeof dialectMap] ?? 'generic');
   const editorHint = $derived(connectionType === 'mongodb'
@@ -39,10 +50,35 @@
     : 'Ctrl/Cmd+Enter: run selection/query · Ctrl/Cmd+/: comment · Ctrl/Cmd+Shift+F: format');
   const formatLabel = $derived(connectionType === 'mongodb' ? 'Format JSON' : 'Format');
 
+  async function cancelCurrentQuery() {
+    if (!activeQueryId) return;
+    try {
+      await invoke('cancel_query', { queryId: activeQueryId });
+    } catch (e) {
+      console.error('Failed to cancel query:', e);
+    }
+  }
+
+  function isPotentiallyDestructive(sql: string): boolean {
+    const clean = sql.replace(/\/\*[\s\S]*?\*\/|--.*$/gm, '').trim();
+    return /\b(drop\s+(table|database|schema|view)|truncate(\s+table)?|delete\s+from)\b/i.test(clean);
+  }
+
   async function runQuery(sql: string) {
     if (isRunning || showExport || connection.isExecuting || !queryAllowed || !sql.trim()) return;
     const executedSql = sql.trim();
+
+    if (connection.activeConfig?.environment === 'production' && isPotentiallyDestructive(executedSql)) {
+      const ok = await confirm(
+        `This connection is marked as PRODUCTION.\n\nYou are about to execute a potentially destructive query:\n\n${executedSql.slice(0, 160)}${executedSql.length > 160 ? '...' : ''}\n\nAre you sure you want to proceed?`,
+        { title: '⚠ Production Safety Guard', kind: 'warning' }
+      );
+      if (!ok) return;
+    }
+
     const executedConnection = connectionId;
+    const currentQueryId = crypto.randomUUID();
+    activeQueryId = currentQueryId;
     isRunning = true;
     connection.isExecuting = true;
     setTabBusy(tabId, true);
@@ -54,12 +90,17 @@
     const start = Date.now();
     let executionError: string | undefined;
     try {
-      queryResults = await invoke<QueryResult[]>('execute_query', { sessionId, sql: executedSql });
+      queryResults = await invoke<QueryResult[]>('execute_query', {
+        sessionId,
+        sql: executedSql,
+        queryId: currentQueryId,
+      });
       lastSql = executedSql;
     } catch (e) {
       executionError = String(e);
       queryError = executionError;
     } finally {
+      activeQueryId = null;
       const elapsed = Date.now() - start;
       try {
         await recordHistory(executedConnection, executedSql, elapsed, executionError);
@@ -81,13 +122,18 @@
       disabled={isRunning || showExport || connection.isExecuting || !queryAllowed} title="Run selection or query (Ctrl/Cmd+Enter)">
       {#if isRunning}<span class="spinner"></span> Running…{:else}▶ Run{/if}
     </button>
+    {#if isRunning}
+      <button class="toolbar-btn toolbar-btn--danger" onclick={cancelCurrentQuery} title="Cancel running query">
+        ⏹ Cancel
+      </button>
+    {/if}
     <button class="toolbar-btn" onclick={() => editorRef?.format()}>{formatLabel}</button>
     <span class="toolbar-hint">{readOnly ? (queryAllowed ? 'Read-only SQLite: queries allowed; writes are rejected by the native driver.' : 'Read-only remote connection: query execution is disabled.') : editorHint}</span>
   </div>
   {#if historyError}<div class="query-notice" role="alert">{historyError}</div>{/if}
   <div class="query-tab__content">
     <div class="query-tab__editor">
-      <Editor bind:this={editorRef} value={initialSql} {theme} {dialect} {tableNames} onRun={runQuery} onChange={(sql) => updateTabContent(tabId, sql)} />
+      <Editor bind:this={editorRef} value={initialSql} {theme} {dialect} {tableNames} schema={schemaColumns} onRun={runQuery} onChange={(sql) => updateTabContent(tabId, sql)} />
     </div>
     <div class="query-tab__results">
       {#if queryResults.length > 1}
@@ -142,6 +188,7 @@
   .toolbar-btn:disabled { opacity: 0.6; cursor: not-allowed; }
   .toolbar-btn:not(:disabled):hover { filter: brightness(1.15); }
   .toolbar-btn--primary { background: var(--accent); color: #fff; }
+  .toolbar-btn--danger { background: #ef4444; color: #fff; }
 
   .toolbar-hint { font-size: 0.75rem; color: var(--text-muted); }
 

@@ -1,7 +1,6 @@
 use async_trait::async_trait;
 use deadpool_postgres::{Config as PoolConfig, ManagerConfig, Pool, RecyclingMethod, Runtime};
 use std::time::Instant;
-use tokio_postgres::types::ToSql;
 use tokio_postgres::NoTls;
 
 use super::types::*;
@@ -416,6 +415,49 @@ impl DatabaseDriver for PostgresDriver {
         Ok(rows.iter().map(|r| r.get::<_, String>(0)).collect())
     }
 
+    async fn list_relations(
+        &self,
+        table: &str,
+        schema: Option<&str>,
+    ) -> KanosResult<Vec<TableRelation>> {
+        let client = self.get_pool()?.get().await?;
+        let schema_filter = schema.unwrap_or("public");
+        let rows = client
+            .query(
+                "SELECT \
+                    tc.constraint_name, \
+                    kcu.table_name AS from_table, \
+                    kcu.column_name AS from_column, \
+                    ccu.table_name AS to_table, \
+                    ccu.column_name AS to_column \
+                 FROM information_schema.table_constraints AS tc \
+                 JOIN information_schema.key_column_usage AS kcu \
+                    ON tc.constraint_name = kcu.constraint_name \
+                    AND tc.table_schema = kcu.table_schema \
+                 JOIN information_schema.constraint_column_usage AS ccu \
+                    ON ccu.constraint_name = tc.constraint_name \
+                    AND ccu.table_schema = tc.table_schema \
+                 WHERE tc.constraint_type = 'FOREIGN KEY' \
+                   AND tc.table_name = $1 \
+                   AND tc.table_schema = $2 \
+                 ORDER BY tc.constraint_name, kcu.ordinal_position",
+                &[&table, &schema_filter],
+            )
+            .await?;
+
+        Ok(rows
+            .iter()
+            .map(|r| TableRelation {
+                constraint_name: r.get(0),
+                from_table: r.get(1),
+                from_column: r.get(2),
+                to_table: r.get(3),
+                to_column: r.get(4),
+                schema: Some(schema_filter.to_string()),
+            })
+            .collect())
+    }
+
     async fn execute_query(&self, sql: &str) -> KanosResult<Vec<QueryResult>> {
         let client = self.get_pool()?.get().await?;
         let mut results = Vec::new();
@@ -537,17 +579,7 @@ impl DatabaseDriver for PostgresDriver {
                 .await
                 .map_err(|e| KanosError::QueryFailed(e.to_string()))?
         } else {
-            // With filter params, convert to text params for simplicity
-            let mut text_params: Vec<String> = filter_params
-                .iter()
-                .map(|v| match v {
-                    serde_json::Value::Null => "NULL".to_string(),
-                    serde_json::Value::String(s) => s.clone(),
-                    other => other.to_string(),
-                })
-                .collect();
-
-            // Build a query with text casts
+            // Build a query with literal-substituted where clause
             let sql_text = format!(
                 "SELECT {} FROM {} {} {} LIMIT {} OFFSET {}",
                 select,
@@ -640,8 +672,7 @@ impl DatabaseDriver for PostgresDriver {
                     cols.join(", "),
                     placeholders.join(", ")
                 );
-                let vals: Vec<String> =
-                    row_data.values().map(|v| json_value_to_string(v)).collect();
+                let vals: Vec<String> = row_data.values().map(json_value_to_string).collect();
                 // Use parameterized query via text representation
                 let literal_sql = build_literal_sql(&sql, &vals);
                 let n = tx
@@ -658,7 +689,6 @@ impl DatabaseDriver for PostgresDriver {
                 continue;
             }
             let col = format!("\"{}\"", update.column.replace('"', ""));
-            let value_str = json_value_to_string(&update.value);
             let where_parts: Vec<String> = update
                 .primary_keys
                 .iter()

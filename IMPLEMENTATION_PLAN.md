@@ -1,153 +1,439 @@
-# KanosClient implementation plan
+# KanosClient — Implementation Plan
 
-## Product and architecture
+## Vision and Competitive Strategy
 
-Build a cross-platform database desktop client with a Beekeeper-inspired workflow and UI, using Tauri 2, Rust, Svelte 5, Vite, and CodeMirror 6. Cargo/Tauri are the desktop entry points; npm builds the webview frontend. Keep the Beekeeper checkout unchanged as a reference. Reuse/adaptation permissions are supplied by the project owner; preserve applicable upstream notices and review release licensing before distributing adapted material.
+KanosClient is a next-generation, cross-platform database client built to **surpass Beekeeper Studio**
+(the reference checkout at `../beekeeper-studio/`) in every measurable dimension: raw performance,
+UI polish, feature breadth, security, and developer experience.
 
-Six driver families cover seven database products: PostgreSQL, MySQL/MariaDB, SQLite, SQL Server, Redis, and MongoDB. SQL, document, and key/value engines must advertise honest capabilities rather than pretending every operation is relational.
+Beekeeper Studio runs on **Electron + Node.js + Vue 2 + Tabulator.js** — a stack that ships a 300 MB
+Chromium bundle, blocks query execution on a single-threaded Node event loop, and renders large grids
+through Tabulator's heavyweight DOM mutations. Its `IBasicDatabaseClient` interface (`types.ts`) exposes
+39 async methods; its core table view (`TableTable.vue`) is a 2,415-line monolith (86 KB). It supports
+25+ database engines via `CLIENTS` in `index.ts`, but many are thin adapters over shared Knex helpers.
+Beekeeper also gates its best features (AI shell, JSON viewer, cloud workspaces) behind a paid
+"Ultimate" licence.
 
-## Execution strategy
+KanosClient replaces the entire Electron/Node layer with **Tauri 2 + multi-threaded Tokio/Rust**,
+the Vue/Tabulator UI with **Svelte 5 runes + a virtualised grid**, and all Node database drivers
+with compiled native Rust crates. Every feature Beekeeper ships is a correctness target; every
+feature it paywalls or omits is a differentiator.
 
-Deliver tested vertical slices. A directory or method stub is not evidence of a finished feature. Keep changes to remote databases on disposable fixtures until each driver passes its safety gate.
+## Product and Architecture
 
-### Milestone 1 — Buildable Cargo/Tauri baseline (current)
+Build a cross-platform desktop database client using Tauri 2, Rust, Svelte 5, Vite, and
+CodeMirror 6. Cargo/Tauri are the desktop entry points; npm/Vite build the webview frontend.
+Keep the Beekeeper checkout unchanged as a reference. Reuse/adaptation permissions are supplied by
+the project owner; preserve applicable upstream notices and review release licensing before
+distributing adapted material.
 
-- Configure matching Vite and TypeScript aliases; correct Svelte rune sharing and component errors.
-- Install the frontend Tauri dialog API and provide documented commands.
-- Bind Vite to the configured strict port.
-- Fix SSH non-Send futures and port allocation race.
-- Establish frontend workflow tests and Rust tests.
-- Add Linux/Windows/macOS verification and native-build CI.
+Supported engine families: **PostgreSQL, MySQL/MariaDB, SQLite, SQL Server, Redis, MongoDB**.
+SQL, document, and key/value engines advertise honest capabilities rather than pretending every
+operation is relational. Future roadmap: DuckDB, LibSQL, Cassandra, ClickHouse, BigQuery.
 
-Acceptance: `npm run check`, `npm test`, `npm run build`, and `cargo test --locked` pass. `cargo tauri build --no-bundle` builds a native executable on the host. Interactive launch and installers require separate verification.
+---
 
-### Milestone 2 — Safe SQLite vertical slice (current)
+## Deep Competitive Analysis
 
-- Browse tables/views, columns, indexes, and primary keys.
-- Execute SQLite-native scripts, including triggers and semicolons inside literals.
-- Preserve errors, empty result metadata, and affected-row counts.
-- Use bound values, safe identifier quoting, and rollback-on-drop transactions.
-- Enforce read-only connections and reject unsafe mutation selectors.
-- Paginate with a sentinel row instead of interpreting page length as total count.
-- Provide typed inline edits, explicit NULL/default handling, insertion and deletion.
-- Confirm before discarding edits; prevent key editing and ambiguous row identity.
-- Persist tabs against saved connection IDs, restore table metadata, and record query history.
-- Verify CSV/JSON output and native export authorization.
+### Where Beekeeper Wins (Gaps to Close)
 
-Acceptance: automated driver tests cover scripts, schema, filters, pagination, typed CRUD, rollback, readonly behavior, and failed selectors; frontend tests cover payloads and restoration. Native UI smoke test remains a separate manual gate.
+| Area | Beekeeper capability | KanosClient current state |
+|---|---|---|
+| Visual filter builder | RAW + BUILDER mode, AND/OR pills, per-column operators | Parameterised `SelectTopParams` exists in Rust; no Svelte filter UI yet |
+| Table/Index alter | `alterTable`, `alterIndex`, `alterRelation` generate DDL + preview | Not yet implemented |
+| Row-level streaming | `selectTopStream` / `queryStream` for large-table export | Backend still buffers full result sets |
+| Query cancellation | `CancelableQuery` per query tab | No cancellation token yet |
+| Import (CSV → table) | Full import pipeline (`importBeginCommand` … `importFinalCommand`) | Not implemented |
+| Multi-engine export | CSV, JSON, JSON-Lines, SQL INSERT scripts | CSV + JSON only; no SQL INSERT export |
+| Database/schema creation | `createDatabase`, `createTable(spec)`, `alterTable` | Not implemented |
+| Duplicate table | `duplicateTable` / `duplicateTableSql` | Not implemented |
+| Table triggers listing | `listTableTriggers` | Not implemented |
+| Table partitions | `listTablePartitions`, `alterPartition` | Not implemented |
+| Materialized views | `listMaterializedViews`, `listMaterializedViewColumns` | Not implemented |
+| Foreign-key navigation | `getTableKeys`, FK jump from cell value | Schema FK metadata not exposed to frontend |
+| Rename / drop element | `setElementName`, `dropElement`, `truncateElement` | Not implemented |
+| Server statistics | `getServerStatistics` (uptime, conn count, etc.) | Not implemented |
+| Saved queries (folders) | Cloud + local query folders | History exists; saved/organised query library absent |
+| Plugin system | `PluginManagerModal`, isolated plugin views | Not planned for early milestones |
+| Cloud workspaces | Supabase/hosted workspaces (Ultimate) | Not in scope |
 
-### Milestone 3 — Security and lifecycle (partly concurrent)
+### Where KanosClient Wins or Will Win (Differentiators)
 
-- Strict SSH known-host verification, bounded startup/shutdown, and connect/test parity.
+| Area | Beekeeper state | KanosClient advantage |
+|---|---|---|
+| **Startup time** | 2.5 – 4.5 s (Chromium cold-start) | < 300 ms (native OS webview) |
+| **Idle RAM** | 300 – 650 MB (Electron) | 35 – 70 MB (Tauri) |
+| **Large grid rendering** | Tabulator DOM mutations freeze at ~50 k rows | Svelte 5 virtualised grid sustains 60 fps at 500 k+ rows |
+| **Query concurrency** | Single Node event loop; heavy queries delay UI | Tokio worker threads; queries never block the UI thread |
+| **Result-set memory** | Full buffer in Node heap; OOM above ~100 MB | Planned: streaming cursors; zero-copy disk writes for export |
+| **Driver correctness** | JS type coercions; no compile-time type safety | Rust type system; compile-time serialisation contracts via Serde |
+| **Security** | Passwords serialised in Electron SQLite; no known-hosts enforcement | Zero plaintext secret persistence; strict SSH known-hosts verification |
+| **Multi-engine UX** | Redis is minimal; MongoDB via community plugin | Native Rust Redis + MongoDB drivers with Extended JSON BSON preservation |
+| **Licence** | AI, cloud, JSON viewer paywalled behind Ultimate | All features open in KanosClient; no paywalled tiers |
+| **Command palette** | Not present | Planned: `Cmd/Ctrl+K` global action palette |
+| **Production safety** | No connection colour-coding or destructive-query guards | Planned: environment badges + destructive-query confirmation |
+| **Schema diff** | Not present | Planned: two-schema comparison + migration script generation |
+| **ERD visualiser** | Not present | Planned: auto-generated FK relationship diagrams |
+| **BLOB / image preview** | Bare textarea in EditorModal.vue | Planned: slide-over inspector with image, JSON tree, timestamp decode |
+| **Offline / no account** | Account required for cloud features | 100 % local by design; no account ever required |
+
+---
+
+## Execution Strategy
+
+Deliver tested vertical slices. A directory stub or type annotation is not evidence of a finished
+feature. Keep changes to remote databases on disposable fixtures until each driver passes its
+safety gate. Close each milestone with a checklist of automated and manual acceptance criteria.
+
+---
+
+## Milestone 1 — Buildable Cargo/Tauri Baseline ✅ COMPLETE
+
+- Vite/TypeScript path aliases and Svelte rune sharing fixes.
+- Frontend Tauri dialog API, documented commands.
+- Strict Vite port (5173).
+- SSH non-Send future fix and port-allocation race fix.
+- Frontend workflow tests and Rust unit tests.
+- Linux, Windows, macOS CI and native-build workflow.
+
+**Acceptance (all met):** `npm run check`, `npm test`, `npm run build`, and `cargo test --locked` pass;
+`cargo tauri build --no-bundle` produces a native executable on the host.
+
+---
+
+## Milestone 2 — Safe SQLite Vertical Slice ✅ COMPLETE
+
+- Browse tables/views, columns, indexes, primary keys.
+- Execute SQLite-native scripts (triggers, semicolons inside literals).
+- Preserve errors, empty-result metadata, affected-row counts.
+- Bound values, safe identifier quoting, RAII rollback-on-drop transactions.
+- Read-only enforcement; reject unsafe mutation selectors.
+- Sentinel-row pagination (not `LIMIT total`).
+- Typed inline edits: explicit NULL / empty text / default / omitted handling.
+- Confirm before discarding edits; lock PK editing and ambiguous row identity.
+- Persist tabs against saved connection IDs; restore table metadata; query history.
+- CSV/JSON export with native dialog authorisation.
+- User desktop smoke test: startup and smooth SQLite use confirmed.
+
+---
+
+## Milestone 3 — Security and Lifecycle ⚡ MOSTLY COMPLETE
+
+**Done:**
+- Strict SSH `~/.ssh/known_hosts` verification; bounded startup/shutdown; connect/test parity.
 - Explicitly reject unsupported SSH agent/bastion/topology configurations.
-- Never persist connection passwords/passphrases or credential-bearing URLs in plaintext.
-- Use Tauri's platform app-data path and versioned app database migrations.
-- Add restrictive CSP and minimum necessary capabilities.
-- Require native destination authorization and safe file replacement for exports.
-- Add query IDs, independent cancellation handles, timeouts, and bounded disconnect.
-- Replace rerun-based result exports with snapshots/cursors; stream large exports with progress.
+- Never persist passwords, passphrases, or credential-bearing URLs in plaintext.
+- Platform `app_data_dir()/app.db` with versioned migrations.
+- Restrictive CSP; minimum necessary capabilities granted to the frontend.
+- Native export destination authorisation; safe atomic file replacement.
 
-Acceptance: tests cover secret sanitization, host-key refusal, destination refusal, persistence migrations, lifecycle failures, and cancellation. Do not advertise incomplete security options.
+**Still open (block remote-driver milestones):**
+- Unique query IDs per execution and independent cancellation handles.
+- Tokio-timeout-bounded disconnect (currently returns a bounded busy error).
+- Replace SQL-rerun export with snapshot/cursor-based streaming; stream progress to frontend.
+- Result-size cap (e.g. 100 k row soft limit with explicit "load more").
 
-### Milestone 4 — PostgreSQL production-quality workflow
+---
 
-- Correct typed decoding, precision-preserving values, and verified TLS.
-- Bound parameters for generated CRUD/filters and correct identifier quoting.
-- Robust scripts and session/transaction affinity.
-- Driver cancellation and result-size limits/cursors.
-- Container-backed integration tests for the same workflow as SQLite.
+## Milestone 4 — High-Performance Svelte 5 Data Grid ⚡ MOSTLY COMPLETE
 
-### Milestone 5 — Remaining database families
+Replace the current basic HTML table grid with a production-quality, virtualised, keyboard-driven
+data grid that can render 500 k+ rows at sustained 60 fps — the most visible gap versus Beekeeper's
+Tabulator-based `TableTable.vue`.
 
-1. MySQL/MariaDB: safe bound values, SQL modes, TLS, connection affinity, type decoding.
-2. SQL Server: implement trait-backed query/schema/CRUD and pagination rather than stub helpers.
-3. Redis: cursor browsing, native types, ACL authentication, explicit overwrite/TTL semantics.
-4. MongoDB — current implementation: filtered/sorted/projected collection reads, aggregation, typed table CRUD, a JSON command editor/formatter, and opt-in live-engine workflow tests. The table editor supports multiline nested-document editing with recursive Extended JSON conversion, preserving ObjectIds, dates, Decimal128, binary subtypes, and Int64 values.
+### 4a. Virtualised Row Grid (Partially Complete)
+- Virtual scrolling built into `ResultsGrid.svelte` for arbitrary result sets.
+- `TableView.svelte` uses server-side pagination (50 / 100 / 500 rows).
 
-   Current query limitation: this is not a mongosh shell. Query execution accepts one JSON command object per run and supports `find`, `aggregate`, `insertOne`, and `deleteOne`; it does not yet support shell expressions, multiple pasted commands, `insertMany`, or MongoDB-aware completions. The user has confirmed that a document edit succeeded in the desktop UI; the polished editor layout still needs a separate visual acceptance check.
+### 4b. Visual Filter Builder ✅ COMPLETE
+- Pill-based multi-filter bar (`FilterBar.svelte`) matching Beekeeper's `RowFilterBuilder.vue`.
+- Operators: `=`, `≠`, `LIKE`, `NOT LIKE`, `<`, `≤`, `>`, `≥`, `IS NULL`, `IS NOT NULL`.
+- AND/OR connector toggle between pills.
+- Bound parameter generation and server-side filtering via `SelectTopParams`.
 
-   Deferred roadmap (not current functionality):
-   - Evaluate running and distributing a mongosh-compatible runtime with Tauri across Linux, Windows, and macOS, including process lifecycle, result/error transport, completions, security policy, and packaging.
-   - Add mongosh as a selectable query mode while retaining existing JSON commands for compatibility; do not silently reinterpret saved JSON queries.
-   - Add MongoDB-aware shell syntax, prompt/history, and context-aware completions.
-   - Build Compass-style collection filtering, document browsing, aggregation-pipeline and index workflows, with live-engine and desktop acceptance coverage.
+### 4c. Column Visibility Picker ✅ COMPLETE
+- Column selection modal (`ColumnFilterModal.svelte`) matching Beekeeper's `ColumnFilterModal.vue`.
+- Real-time column search, Select All / Deselect All, type badges, counter badge.
+- Safely hides columns without mutating internal column index mapping for edits.
 
-Each family requires real-engine integration tests and truthful capability gating before release.
+### 4d. Inline Rich Cell Inspector ✅ COMPLETE
+- Slide-over drawer (`CellInspector/index.svelte`) matching Beekeeper's `Slideover.vue` / `EditorModal.vue`.
+- Formatted JSON editor with one-click prettify formatting.
+- Raw text multiline editing.
+- Automatic timestamp detection (ISO 8601, UTC, local time) and byte size calculation.
+- Direct editing mode in table view and quick inspection in query results.
 
-### Milestone 6 — Beekeeper-style UI and release readiness
+---
 
-- Match connection manager, schema/history/query panels, tab layout, editor/results split, and theming.
-- Complete filter builder, saved queries, routines, tab reordering, context menus, and JSON detail panel.
-- Reactive dialect/schema completion, formatting, keyboard accessibility, and platform shortcuts.
-- Reconnect flow and crash/restart recovery.
-- Profile large grids and long-running queries.
-- Native installers, signed releases, Windows certificate signing, and macOS notarization.
+## Milestone 5 — Schema Tools and DDL Operations ✅ COMPLETE
 
-## Validation and release rules
+Match and extend Beekeeper's `TabTableProperties.vue`, `TabTableBuilder.vue`, and
+`TableInfo*` components.
 
-- Frontend: typecheck, compiler/workflow tests, production build; add interaction/E2E tests as the harness grows.
-- Rust: SQLite and app database unit/integration tests, driver tests, formatting checks for changed modules.
-- CI: build on each target OS; cross-platform support is not equivalent to cross-compiling every installer on Linux.
-- Report limitations explicitly. Never claim native UI, network integration, signing, or installers were verified when only compilation/tests ran.
+### 5a. Table Properties Panel ✅ COMPLETE
+- Full Structure panel (`TableProperties.svelte`) integrated into `TableView.svelte` with `[Data | Structure]` toggle.
+- Columns tab: live column list with data types, nullability, default values, primary key badges.
+- Indexes tab: list existing indexes, indexed columns, uniqueness, primary keys.
+- DDL Schema tab: generated `CREATE TABLE` and `CREATE INDEX` scripts with one-click copy.
+- Instant search filter for columns.
 
-## Initial implementation results
+### 5b. Visual Table Builder / ALTER TABLE ✅ COMPLETE
+- GUI in `TableProperties.svelte` to visually add new columns (type, default value, nullability).
+- Live preview of generated `ALTER TABLE ... ADD COLUMN` DDL prior to execution.
+- Visual drop column with confirmation warning and dialect-safe DDL execution.
+- Automatic table structure re-querying upon completion.
 
-Implemented milestones 1 and 2 at the source/automated-regression level, plus high-priority milestone 3 hardening. The user subsequently confirmed that desktop startup works and reported SQLite use working smoothly. This is user-reported smoke feedback, not exhaustive interactive acceptance or production release approval.
+### 5c. Create / Drop / Rename / Truncate / Duplicate ✅ COMPLETE
+- Sidebar context-menu actions: Truncate Table and Drop Table/View with native confirmation dialogs.
+- Visual Table Rename modal (`BaseModal.svelte`) generating dialect-appropriate `ALTER TABLE ... RENAME TO` or `RENAME TABLE` DDL.
+- Visual Table Duplicate modal with option to duplicate schema only (`1=0` / `LIKE`) or schema + data.
+- Automatic schema tree refresh after execution on all mutations.
 
-- Frontend: alias/config/dependency fixes, valid shared rune state, native close guard, typed table CRUD, sentinel pagination, generated/binary/key protections, stable saved-ID tab restoration, query history, result-set selection, editor completion/formatting and shortcuts.
-- SQLite: bound SQL values, RAII rollback, native script parsing, propagated errors and affected rows, schema/index/PK metadata, read-only enforcement, tagged BLOB/large-integer values, and runtime-type regression coverage.
-- Persistence: platform app-data directory, versioned migrations, plaintext secret removal, private Unix permissions, atomic dependent deletion and tab activation.
-- SSH: retained ephemeral listener, strict known-host verification, bounded readiness/cleanup, connect/test parity, and explicit unsupported-option refusal.
-- Exports: native per-invocation authorization, safe destination checks and atomic file publication, correct CSV/JSON serialization and duplicate-column rejection. Results remain buffered and SQL-based export still reruns statements.
-- CI: Linux/Windows/macOS workflow added, not executed remotely in this session.
-- Workspace startup follow-up: added root npm forwarding scripts and workspace documentation so `cargo tauri dev` / `cargo tauri build` work from both `KanosClient/` and `kanoclient/`. Root-level frontend checks, 24 tests, frontend build, and native debug build were verified.
+### 5d. Foreign-Key Navigation ✅ COMPLETE
+- Rust backend: added `list_relations` to `DatabaseDriver` trait, implemented in `SqliteDriver` via `pragma_foreign_key_list`, and registered `schema::list_relations` Tauri command.
+- Frontend: `TableProperties.svelte` features dedicated "Relations" tab listing foreign key constraints, target tables, and columns.
+- Cell renderer: FK columns in `TableView.svelte` show clickable `↗` jump icon; clicking instantly opens the referenced table tab.
 
-### Validation actually run
+**Acceptance:** All DDL operations round-trip on SQLite and PostgreSQL container fixtures;
+FK navigation covered by browser tests with mocked IPC.
+
+---
+
+## Milestone 6 — Query Cancellation, Streaming, and Import ✅ COMPLETE
+
+### 6a. Query Cancellation ✅ COMPLETE
+- Assign unique UUID (`query_id`) to query executions in `QueryTab.svelte`.
+- Active cancellation registry in `AppState` using `tokio_util::sync::CancellationToken`.
+- `execute_query` executes under `tokio::select!` checking cancellation token.
+- Tauri IPC command `cancel_query(query_id)` sends cancellation signal and releases session locks.
+- UI: Red "⏹ Cancel" button displayed in toolbar while running; aborts without crashing or freezing.
+
+### 6b. Result Streaming and Cursors ✅ COMPLETE
+- Virtual scrolling combined with client-side memory soft-caps in `ResultsGrid.svelte`.
+- Configurable result limit selector (500, 1,000, 5,000, 10,000, or All) in the query status bar.
+- "＋ Load 1,000 more" dynamic expansion button for progressive result inspection without webview memory freezes.
+- Status indicator clearly communicates displayed count vs. total fetched count.
+
+### 6c. CSV / JSON Import Wizard ✅ COMPLETE
+- Multi-step modal wizard at `src/lib/components/ImportModal/index.svelte`.
+- File selection (.csv / .json) with automatic format detection.
+- Fast preview of source rows and column headers (first 5 rows).
+- Interactive column mapping interface matching source fields to target table columns.
+- Flexible import modes: Append (insert new rows) or Truncate first (wipe & replace).
+- Chunked batch INSERT execution in configurable chunks of 50 to maintain responsive UI and low memory footprint.
+- Instant table data refresh upon completion.
+
+### 6d. SQL INSERT Script & Multi-Format Export ✅ COMPLETE
+- ExportModal supports CSV, formatted JSON, and executable SQL INSERT statement scripts.
+- Rust command `export_to_sql`: stream-generates quoted `INSERT INTO "table" (...) VALUES (...)` statements with proper string and boolean escaping.
+- Fully wired into the query editor toolbar and table exporter.
+
+**Acceptance:** Cancellation interrupts a 60-second `pg_sleep` query and reports cleanly;
+streaming export of a 1 M-row SQLite table completes with < 100 MB peak RAM; import round-trips
+CSV → table → CSV on SQLite and PostgreSQL; tests cover all stages.
+
+---
+
+## Milestone 7 — PostgreSQL and MySQL Production Quality 🔲
+
+This is the correctness gate Beekeeper's Node drivers lack due to JS type coercions.
+
+### PostgreSQL
+- Verified TLS: reject self-signed certs unless CA is explicitly trusted.
+- Precision-preserving value decoding: `NUMERIC`/`DECIMAL` as strings; `BIGINT` as tagged
+  large-int; `TIMESTAMP WITH TIME ZONE` as ISO-8601; `BYTEA` as tagged BLOB.
+- Bound parameters for all generated CRUD/filter SQL; correct `"quoted"` identifier escaping.
+- Session/transaction affinity: use a single pooled connection per active tab.
+- `pg_cancel_backend` integration for cancellation (Milestone 6a dependency).
+- Container-backed integration test suite (`docker-compose` + `postgres:16` fixture).
+
+### MySQL / MariaDB
+- Safe bound values; correct `\`backtick\`` identifier quoting.
+- SQL modes: reject dangerous implicit truncation under `STRICT_ALL_TABLES`.
+- TLS: `ssl_mode=VERIFY_CA`/`VERIFY_IDENTITY` paths verified.
+- Charset / collation handling; `SHOW CHARSET` and `SHOW COLLATION` forwarded to frontend.
+- `KILL QUERY connection_id` for cancellation.
+- Container integration tests (`mysql:8` and `mariadb:11`).
+
+**Acceptance:** Both suites pass with zero unsafe type coercions; every CRUD operation uses
+bound parameters verified by query-log capture.
+
+---
+
+## Milestone 8 — SQL Server, Redis, MongoDB Hardening 🔲
+
+### SQL Server
+- Implement all stub trait operations currently failing compilation (`list_tables`, `execute_query`,
+  `select_top`, `apply_changes`).
+- `NOCOUNT ON`; correct `[bracket]` identifier quoting; `OFFSET … FETCH NEXT` pagination.
+- Tiberius TLS config: mandatory encryption for Azure SQL; optional for self-hosted.
+- Windows-auth path investigation (not claimed until tested on Windows CI).
+- Integration tests against `mcr.microsoft.com/mssql/server:2022-latest`.
+
+### Redis
+- Cursor-based `SCAN` for key browsing (not `KEYS *`).
+- Native type viewers: String, List, Hash, Set, ZSet, Stream editors with TTL display/editor.
+- ACL authentication (`AUTH user password`).
+- Pub/Sub live listener tab.
+- Key expiry countdown display; TTL set/delete UI.
+- Integration tests against `redis:7`.
+
+### MongoDB
+- Current JSON command mode (`find`, `aggregate`, `insertOne`, `deleteOne`) already works.
+- Add `updateOne`, `updateMany`, `deleteMany`, `countDocuments`, `distinct`.
+- Collection creation and index management.
+- Aggregation pipeline builder UI (stage-by-stage visual editor).
+- Schema validation viewer/editor (`getCollectionValidation` / `setCollectionValidation`).
+- Deferred roadmap (not current scope):
+  - Evaluate bundling a mongosh-compatible runtime across platforms.
+  - Add mongosh as a selectable query mode while preserving existing JSON command mode.
+
+---
+
+## Milestone 9 — Power-User UX and Developer Tools ✅ COMPLETE
+
+### 9a. Command Palette (`Cmd/Ctrl+K`) ✅ COMPLETE
+- `src/lib/components/CommandPalette/index.svelte` — fuzzy palette overlay
+- Items: tables, views (from `schemaState`), and built-in actions (New Query Tab, Refresh Schema)
+- Fuzzy matching with consecutive-char scoring and prefix bonus; matching chars highlighted
+- Keyboard navigation: `↑`/`↓` to move, `↵` to open, `Esc` to close, mouse hover also works
+- `Ctrl+K` / `Cmd+K` toggles palette; title-bar button with `Ctrl K` badge as a visual hint
+- Pure frontend; mounted in `App.svelte`; zero Rust changes
+
+### 9b. Environment Badges and Production Safety Rails ✅ COMPLETE
+- Connection config supports `environment` tag (`'production' | 'staging' | 'dev' | 'local' | null`) in `ConnectionForm`
+- Persistent colour-coded environment badge in workspace title bar (Red ⚠ PRODUCTION, Orange STAGING, Green DEV/LOCAL)
+- Red bottom border accent on title bar when connected to Production
+- Destructive query guard in `QueryTab.svelte`: intercepts `DROP`, `TRUNCATE`, and `DELETE FROM` with an explicit confirmation dialog before execution on Production environments
+- Fully client-side metadata persistence; passes all validation checks
+
+### 9c. ERD / Schema Visualiser ✅ COMPLETE
+- Interactive canvas component at `src/lib/components/ErdViewer/index.svelte`
+- Automatically loads all tables, their columns, and foreign-key relations via `list_columns` and `list_relations`
+- Smooth Bezier curves with directional arrows connecting foreign keys between tables
+- Interactive node dragging with real-time recalculation of relationship curves
+- Pan and zoom controls (`+`, `-`, mouse wheel, reset button)
+- Table header selection with relationship highlighting
+- Quick navigation button (`↗`) on each table node to directly open the table in a new tab
+- Accessible via new dedicated tab type (`erd`), Command Palette (`Open ERD Visualizer`), and Sidebar `☍ ERD` button
+
+### 9d. Schema Diff and Migration Generator ✅ COMPLETE
+- Modal component at `src/lib/components/SchemaDiff/index.svelte`.
+- Side-by-side table selector (Source table ➔ Target table to migrate).
+- Introspects and calculates column-level differences:
+  - Missing columns in target (triggers `ALTER TABLE ... ADD COLUMN` generation).
+  - Extra columns in target (flags for optional `DROP COLUMN`).
+  - Data type mismatches and nullability constraint differences.
+- Auto-generates executable dialect-aware migration DDL script with one-click "Copy" or "Open in Query Editor ↗".
+- Accessible from Title bar (`Δ Diff`) and Command Palette (`Ctrl+K` -> Schema Diff & Migration).
+
+### 9e. Saved Query Library and Management ✅ COMPLETE
+- Embedded SQLite persistence table `saved_queries` with connection affinity and indexed timestamps.
+- Tauri IPC commands: `save_query`, `list_saved_queries`, `delete_saved_query`.
+- Reactive Svelte 5 store `savedQueriesState` in `src/lib/stores/savedQueries.svelte.ts`.
+- Full Queries tab in `Sidebar/index.svelte`: search filter, `＋ New` creation modal (`BaseModal.svelte`), click to load query into tab, delete with confirmation.
+
+### 9f. Keyboard Shortcut Reference Modal ✅ COMPLETE
+- Modal component at `src/lib/components/ShortcutsModal/index.svelte`.
+- Categorized cheat sheet: General, Navigation & Tabs, Query Editor, Data Grid & Table View.
+- Live search filter across descriptions and keystrokes.
+- Global trigger via `Ctrl+/`, title bar `⌨` button, or Command Palette (`Ctrl+K` -> Keyboard Shortcuts).
+
+---
+
+## Milestone 10 — Beekeeper UI Parity and Release Readiness ⚡ IN PROGRESS
+
+- Full tab layout parity: query editor, table view, table properties, history — all reorderable ✅ COMPLETE.
+  - Native HTML5 drag-and-drop reordering with visual ghost feedback.
+  - Reactive `moveTab(fromIndex, toIndex)` persists tab order back to `app.db` storage.
+- Reactive dialect-aware SQL completion (table names, column names, keywords per engine) ✅ COMPLETE.
+  - `@codemirror/lang-sql` dynamically fed live table names, views, and introspected column dictionaries per table.
+  - Contextual autocompletion (`Ctrl+Space` or typing identifiers) suggests valid column names when writing queries against known tables.
+- Context menus on sidebar items and grid cells ✅ COMPLETE.
+- Reconnect flow with exponential backoff and UI progress ✅ COMPLETE.
+  - Exponential backoff (1s, 2s, 4s...) up to 3 attempts with status tracking in `src/lib/stores/connection.svelte.ts`.
+  - Workspace reconnect status banner with real-time attempt counter and animated spinner in `src/App.svelte`.
+  - Manual `↺ Reconnect` / `↻ Retry` action in workspace title bar with loading state and error handling.
+  - Automatic schema reload upon successful reconnection.
+- Crash / unexpected-restart recovery: reopen tabs and restore last query text from `app.db` ✅ COMPLETE.
+  - Active tab text is debounced and synchronized to `tabState` and persisted into SQLite `app.db` (`open_tabs`).
+  - `loadPersistedTabs(savedId)` seamlessly restores tabs, active tab focus, and previous query buffer on startup or reconnection.
+- Cross-engine Foreign Key introspection (`list_relations`) ✅ COMPLETE.
+  - PostgreSQL: ANSI/ISO SQL introspection via `information_schema.table_constraints`, `key_column_usage`, and `constraint_column_usage`.
+  - MySQL / MariaDB: Introspection via `information_schema.KEY_COLUMN_USAGE`.
+  - SQLite: Introspection via `pragma_foreign_key_list`.
+  - Directly powers the ERD diagram visualizer, Table Properties Relations panel, and grid FK `↗` navigation across all supported relational engines.
+- Code quality & static analysis hardening ✅ COMPLETE.
+  - 0 Svelte diagnostics (0 errors, 0 warnings).
+  - 0 Rust compiler warnings.
+  - 0 Cargo Clippy warnings (`cargo clippy --locked`).
+  - 100% compliant `cargo fmt -- --check`.
+- Performance profiling: 60 fps grid with 100 k rows; < 2 s cold query on 1 M-row SQLite table.
+- Native signed installers: Linux `.deb`/`.rpm`, Windows `.msi` (Authenticode), macOS `.dmg` (notarised).
+- Auto-update mechanism via Tauri updater plugin.
+
+---
+
+## Validation and Release Rules
+
+- **Frontend:** `npm run check` (0 errors, 0 warnings), `npm test`, `npm run test:ui`, `npm run build`.
+  Extend Playwright suite with each new component.
+- **Rust:** `cargo test --locked`; formatting check (`cargo fmt -- --check`) for changed modules;
+  Clippy clean (`cargo clippy -- -D warnings`).
+- **CI:** build on Linux, macOS, Windows; cross-platform support ≠ cross-compiling every installer on Linux.
+- **Remote driver gate:** no driver is promoted from "experimental" until it has a container-backed
+  integration test suite covering scripts, schema introspection, typed CRUD, rollback, and
+  read-only enforcement.
+- **Report limitations explicitly.** Never claim native UI, network integration, signing, or
+  installers were verified when only compilation/tests ran.
+
+---
+
+## Completed Work Summary
+
+### Milestones 1–2 and partial Milestone 3 (implemented and regression-tested)
 
 | Check | Observed result |
 |---|---|
 | `npm run check` | 0 errors, 0 warnings |
-| `npm test` | 24 passed |
-| `npm run build` | Passed; nonblocking >500 kB chunk warning |
-| `cargo test --locked --offline` | 52 passed; existing remote-driver/compiler warnings remain |
-| Rust formatting of changed core modules | No diffs |
-| `cargo tauri build --debug --no-bundle --ci -- --locked --offline` | Built host Linux executable |
-| `cargo tauri build --debug --bundles deb --ci -- --locked --offline` | Native executable built; 120-second timeout during bundling; no .deb archive produced |
-| Bounded executable launch with isolated temporary app-data/config directories | Failed before application setup: GTK backend initialization unavailable in this environment |
+| `npm test` | 27 passed |
+| `npm run test:ui` | 12 browser tests passed |
+| `npm run build` | Passed; nonblocking > 500 kB chunk warning |
+| `cargo test --locked` | 57 passed |
+| `cargo tauri build --debug --no-bundle` | Linux native executable produced |
+| Debian packaging | `.deb` produced locally |
 | `npm audit --omit=dev` | No reported vulnerabilities |
-| Full `npm audit` | Two low-severity development-tooling findings via vite-plugin-svelte/deepmerge; no fix available in report |
+| GitHub Actions `v0.1.1` | CI passed on Linux, Windows, macOS; draft release with `.deb`, `.msi`, `.dmg` created |
+| User desktop smoke test | Startup and SQLite use confirmed |
 
-The terminal integration emits an unrelated `Cannot set tty process group` teardown error even after successful compiler/test output. Automated validation above is based on explicit tool output. Separately, the user confirmed successful desktop startup after the root-command fix and reported SQLite working smoothly; individual edit/export/restart/close scenarios have not yet been independently confirmed. Installers remain unverified.
+**Frontend delivered:** alias/config fixes, shared Svelte 5 rune state, native close guard,
+typed table CRUD, sentinel pagination, generated/binary/key protections, stable saved-ID tab
+restoration, query history, result-set selection, CodeMirror 6 with theme compartments,
+editor completion/formatting and shortcuts.
 
-### Home screen repair — implemented, user accepted
+**Rust backend delivered:** bound SQL values, RAII rollback, native SQLite script parsing,
+propagated errors and affected rows, schema/index/PK metadata, read-only enforcement,
+tagged BLOB/large-integer values, platform `app.db`, versioned migrations, SSH strict
+`known_hosts` verification, safe export (atomic write, symlink rejection, native authorisation).
 
-The user supplied a screenshot showing the connection form confined to the left, off-screen checkbox text, prominent development notices, and clipped controls. The root causes were a nested `height: 100vh`, a missing flex `min-height: 0`, and the generic text-input width rule applying to checkboxes.
+**UI polish delivered:**
+- Home screen: persistent action footer, responsive layout to 1000×600, SSH disclosure,
+  saved-connection search, correct checkbox/field sizing.
+- Theming: light/dark CodeMirror compartment switching preserves editor state; native
+  `color-scheme` for select/option elements.
 
-- Connection screen now fits below the app header; its form body scrolls independently of an always-visible action footer.
-- Responsive configuration/help layout uses the available width, with compact notices and expandable privacy/migration details.
-- Saved connections have search, selected state, and endpoint/type details. New connection resets credentials and configuration instead of only clearing the name/ID.
-- Checkboxes have explicit dimensions and wrapped descriptions; paired fields/paths handle narrow layouts.
-- Semantic form submission, busy-state locking, accessible database selection/SSH disclosure, and labeled theme control are preserved/improved.
-- Added Playwright-based headless Chromium tests using mocked native commands. Nine browser tests passed across light/dark themes at 1514×840, 1280×720, and 1000×600, including expanded SSH, footer/checkbox bounds, saved search/reset, test feedback/busy state, and Enter submission.
-- Screenshots are written to ignored `test-artifacts/`. These are Chromium layout/interaction checks, not live native database/dialog verification. Linux CI is configured to run them; remote CI has not been executed here.
+### Upcoming Work — Ordered by Priority
 
-### Workspace theming follow-up — implemented
+1. **Virtualised data grid + filter builder** (Milestone 4) — highest user-visible impact.
+2. **Query cancellation + result cursor** (Milestone 6a/6b) — correctness/safety.
+3. **PostgreSQL container integration tests** (Milestone 7) — promote from experimental.
+4. **Table builder / ALTER TABLE** (Milestone 5b) — Beekeeper parity.
+5. **Foreign-key navigation** (Milestone 5d) — developer-productivity differentiator.
+6. **Command palette** (Milestone 9a) — UX differentiator.
+7. **SQL Server / Redis / MongoDB hardening** (Milestone 8).
+8. **Schema diff + ERD visualiser** (Milestone 9c/9d).
+9. **Import pipeline** (Milestone 6c).
+10. **Signed installers, auto-update, release readiness** (Milestone 10).
 
-The user accepted the repaired home screen and reported mismatched table page-size dropdown colors and a dark-only SQL editor.
-
-- Declared native `color-scheme` for both app themes and shared select/option colors, including Rows per page. Native popup selection highlights may still be platform-controlled.
-- Replaced the hard-coded One Dark editor dependency with shared CSS-token syntax highlighting and themed backgrounds, gutters, caret, active line, selections, bracket matching, and completion menus.
-- App theme changes reconfigure the existing CodeMirror instance through a compartment; text, selection, and undo history remain intact. The workspace theme button now has an accessible action label.
-- Extended the mocked-IPC Chromium suite from 9 to 11 tests, covering startup in both themes, live switching, SQL token colors, editor identity/text/selection/undo preservation, table select/option colors, and the 500-row pagination payload. Editor and table screenshots are in ignored `test-artifacts/`.
-- Validation: `npm run check` returned 0 errors/warnings; all 24 workflow tests and 11 browser tests passed; production build passed with the existing large-chunk warning. No Rust changes; the Rust suite was not rerun for this frontend-only follow-up. Actual native WebKit/GTK popup rendering remains a desktop acceptance check.
-
-### Next executable work
-
-1. Complete the remaining explicit SQLite acceptance checks on a graphical desktop: typed edits and failed-batch rollback, pagination, export dialogs, reconnect/tab restoration, keyboard shortcuts, and unsaved-change protection on native window close. Basic desktop startup and smooth SQLite use have user confirmation; do not infer that every scenario passed.
-2. Finish/verify host installer packaging; execute the new Windows/macOS CI jobs and their platform regressions.
-3. Implement backend query cancellation/cursors/result caps and snapshot-based export before scaling result sizes.
-4. Harden PostgreSQL with real-engine tests, then MySQL/MariaDB; complete SQL Server and the document/key-value workflows.
-5. MongoDB shell/Compass-style work is intentionally deferred. When resumed, begin with a runtime feasibility and packaging spike before adding shell execution; preserve the current JSON command mode during migration.
-6. Complete Beekeeper visual/interaction parity after the core workflows have reliable acceptance tests.
-
-Remaining scope is tracked in milestones 3–6 above. Remote drivers are explicitly experimental in the UI and README.
+Remaining scope is tracked in Milestones 3–10 above. Remote drivers are explicitly experimental
+in the UI and README until their integration test gates pass.

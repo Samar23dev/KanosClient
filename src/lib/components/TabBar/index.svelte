@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tabState, addQueryTab, closeTab, setActive } from '$lib/stores/tabs.svelte.ts';
+  import { tabState, addQueryTab, closeTab, setActive, moveTab } from '$lib/stores/tabs.svelte.ts';
 
   interface Props {
     connectionId?: string;
@@ -8,24 +8,53 @@
 
   let { connectionId, onNewTab }: Props = $props();
 
+  let draggedIndex = $state<number | null>(null);
+
   const tabIcons: Record<string, string> = {
     query: '⌨',
     table: '⊞',
     history: '⏱',
+    erd: '☍',
   };
 
   function handleClose(e: MouseEvent, id: string) {
     e.stopPropagation();
     closeTab(id);
   }
+
+  function handleDragStart(e: DragEvent, index: number) {
+    draggedIndex = index;
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', String(index));
+    }
+  }
+
+  function handleDragOver(e: DragEvent, index: number) {
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+  }
+
+  function handleDrop(e: DragEvent, targetIndex: number) {
+    e.preventDefault();
+    if (draggedIndex !== null && draggedIndex !== targetIndex) {
+      moveTab(draggedIndex, targetIndex);
+    }
+    draggedIndex = null;
+  }
 </script>
 
 <div class="tab-bar" role="tablist">
-  {#each tabState.tabs as tab (tab.id)}
+  {#each tabState.tabs as tab, i (tab.id)}
     <div
       class="tab"
       class:tab--active={tab.id === tabState.activeTabId}
       class:tab--dirty={tab.isDirty}
+      class:tab--dragging={draggedIndex === i}
+      draggable="true"
+      ondragstart={(e) => handleDragStart(e, i)}
+      ondragover={(e) => handleDragOver(e, i)}
+      ondrop={(e) => handleDrop(e, i)}
       onclick={() => setActive(tab.id)}
       role="tab"
       tabindex={tab.isActive ? 0 : -1}
@@ -96,6 +125,11 @@
     color: var(--text-primary);
     background: var(--bg-primary);
     border-bottom-color: var(--accent);
+  }
+
+  .tab--dragging {
+    opacity: 0.4;
+    border: 1px dashed var(--accent);
   }
 
   .tab__icon { font-size: 0.875rem; flex-shrink: 0; }

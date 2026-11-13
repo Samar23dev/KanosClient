@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tokio::sync::Mutex as TokioMutex;
+use tokio_util::sync::CancellationToken;
 
 use crate::db::types::ConnectionConfig;
 use crate::db::DatabaseDriver;
@@ -22,6 +23,8 @@ pub type SessionHandle = Arc<TokioMutex<SessionState>>;
 pub struct AppState {
     /// session_id → Arc<TokioMutex<SessionState>>
     pub sessions: Mutex<HashMap<String, SessionHandle>>,
+    /// query_id → CancellationToken for active running queries
+    pub cancellations: Mutex<HashMap<String, CancellationToken>>,
     /// Local SQLite app database
     pub app_db: Mutex<rusqlite::Connection>,
 }
@@ -29,6 +32,7 @@ pub struct AppState {
 impl AppState {
     /// Ephemeral state for tests/embedding; never reads the user's home directory.
     /// The desktop application must use `new_at` from Tauri's setup callback.
+    #[allow(dead_code)]
     pub fn new() -> KanosResult<Self> {
         Self::from_db(rusqlite::Connection::open_in_memory()?)
     }
@@ -46,11 +50,40 @@ impl AppState {
         run_migrations(&mut db)?;
         Ok(Self {
             sessions: Mutex::new(HashMap::new()),
+            cancellations: Mutex::new(HashMap::new()),
             app_db: Mutex::new(db),
         })
     }
 
+    /// Register a cancellation token for a running query
+    pub fn register_cancellation(&self, query_id: &str) -> CancellationToken {
+        let token = CancellationToken::new();
+        if let Ok(mut map) = self.cancellations.lock() {
+            map.insert(query_id.to_string(), token.clone());
+        }
+        token
+    }
+
+    /// Remove a cancellation token when a query finishes
+    pub fn remove_cancellation(&self, query_id: &str) {
+        if let Ok(mut map) = self.cancellations.lock() {
+            map.remove(query_id);
+        }
+    }
+
+    /// Request cancellation of a query by its ID
+    pub fn cancel_query(&self, query_id: &str) -> bool {
+        if let Ok(map) = self.cancellations.lock() {
+            if let Some(token) = map.get(query_id) {
+                token.cancel();
+                return true;
+            }
+        }
+        false
+    }
+
     /// Add a session. Returns the new SessionHandle.
+    #[allow(dead_code)]
     pub fn add_session(
         &self,
         session_id: String,
@@ -238,6 +271,18 @@ fn run_migrations(db: &mut rusqlite::Connection) -> KanosResult<()> {
             key   TEXT PRIMARY KEY,
             value TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS saved_queries (
+            id            TEXT PRIMARY KEY,
+            connection_id TEXT,
+            title         TEXT NOT NULL,
+            sql           TEXT NOT NULL,
+            created_at    INTEGER NOT NULL,
+            updated_at    INTEGER NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_saved_queries_conn
+            ON saved_queries(connection_id, updated_at DESC);
 
         CREATE INDEX IF NOT EXISTS idx_history_connection
             ON query_history(connection_id, executed_at DESC);

@@ -21,6 +21,7 @@ impl SqlServerDriver {
         }
     }
 
+    #[allow(dead_code)]
     fn get_client_mut(&mut self) -> KanosResult<&mut Client<Compat<TcpStream>>> {
         self.client
             .as_mut()
@@ -63,6 +64,7 @@ impl SqlServerDriver {
     }
 
     /// Convert tiberius column value to serde_json::Value
+    #[allow(dead_code)]
     fn col_to_json(row: &tiberius::Row, idx: usize) -> serde_json::Value {
         use tiberius::ColumnType;
 
@@ -152,7 +154,7 @@ impl DatabaseDriver for SqlServerDriver {
             .await
             .map_err(|e| KanosError::ConnectionFailed(e.to_string()))?;
 
-        let mut stream = client.query("SELECT @@VERSION", &[]).await?;
+        let stream = client.query("SELECT @@VERSION", &[]).await?;
         let row = stream.into_row().await?;
         let version = row
             .and_then(|r| r.get::<&str, _>(0).map(|s| s.to_string()))
@@ -222,7 +224,7 @@ impl DatabaseDriver for SqlServerDriver {
         Ok(vec![])
     }
 
-    async fn execute_query(&self, sql: &str) -> KanosResult<Vec<QueryResult>> {
+    async fn execute_query(&self, _sql: &str) -> KanosResult<Vec<QueryResult>> {
         // tiberius requires &mut self for queries — limitation of the API.
         // We return an error here pointing users to use the mutable execute path.
         Err(KanosError::NotSupported(
@@ -261,6 +263,7 @@ impl DatabaseDriver for SqlServerDriver {
 }
 
 /// Mutable execute for SQL Server (called from state where we have &mut access)
+#[allow(dead_code)]
 pub async fn sqlserver_execute(
     client: &mut Client<Compat<TcpStream>>,
     sql: &str,
@@ -275,7 +278,7 @@ pub async fn sqlserver_execute(
         .collect();
 
     for stmt in statements {
-        let mut stream = client.query(stmt, &[]).await?;
+        let stream = client.query(stmt, &[]).await?;
         let query_result = stream.into_results().await?;
 
         for result_set in query_result {

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { formatCellValue, type QueryField, type JsonValue } from '$lib/tableData';
+  import CellInspector from '../CellInspector/index.svelte';
   interface Props {
     fields: QueryField[];
     rows: JsonValue[][];
@@ -16,7 +17,8 @@
   let sortField = $state<number | null>(null);
   let sortDir = $state<'asc' | 'desc'>('asc');
   let selectedRows = $state<Set<number>>(new Set());
-  let contextMenu = $state<{ x: number; y: number; rowIdx: number } | null>(null);
+  let contextMenu = $state<{ x: number; y: number; rowIdx: number; colIdx?: number } | null>(null);
+  let inspectCell = $state<{ rowIdx: number; colIdx: number } | null>(null);
 
   // Virtual scrolling
   const ROW_HEIGHT = 32;
@@ -25,9 +27,18 @@
   let containerHeight = $state(400);
   let containerEl = $state<HTMLDivElement>();
 
+  // Soft-cap / Page Size controls
+  let displayCap = $state<number>(1000);
+
+  const cappedRows = $derived.by(() => {
+    if (displayCap === 0 || rows.length <= displayCap) return rows;
+    return rows.slice(0, displayCap);
+  });
+
   const sortedRows = $derived.by(() => {
-    if (sortField === null) return rows;
-    return [...rows].sort((a, b) => {
+    const list = cappedRows;
+    if (sortField === null) return list;
+    return [...list].sort((a, b) => {
       const av = a[sortField!];
       const bv = b[sortField!];
       const cmp = formatValue(av).localeCompare(formatValue(bv), undefined, { numeric: true });
@@ -85,9 +96,9 @@
     }
   }
 
-  function handleContextMenu(e: MouseEvent, rowIdx: number) {
+  function handleContextMenu(e: MouseEvent, rowIdx: number, colIdx?: number) {
     e.preventDefault();
-    contextMenu = { x: e.clientX, y: e.clientY, rowIdx };
+    contextMenu = { x: e.clientX, y: e.clientY, rowIdx, colIdx };
   }
 
   function copyCell(rowIdx: number, colIdx: number) {
@@ -140,9 +151,32 @@
   {:else}
     <!-- Status bar -->
     <div class="results-grid__statusbar">
-      <span>{rowCount.toLocaleString()} rows</span>
+      <span>
+        {#if displayCap > 0 && rows.length > displayCap}
+          Showing {displayCap.toLocaleString()} of {rowCount.toLocaleString()} rows
+        {:else}
+          {rowCount.toLocaleString()} rows
+        {/if}
+      </span>
       {#if executionTimeMs !== undefined}
         <span>{executionTimeMs}ms</span>
+      {/if}
+
+      <div class="results-grid__cap-selector">
+        <label for="results-cap-select">Limit:</label>
+        <select id="results-cap-select" bind:value={displayCap} class="cap-select">
+          <option value={500}>500</option>
+          <option value={1000}>1,000</option>
+          <option value={5000}>5,000</option>
+          <option value={10000}>10,000</option>
+          <option value={0}>All ({rows.length.toLocaleString()})</option>
+        </select>
+      </div>
+
+      {#if displayCap > 0 && rows.length > displayCap}
+        <button class="results-grid__load-more-btn" onclick={() => { displayCap += 1000; }}>
+          ＋ Load 1,000 more
+        </button>
       {/if}
 
       <button class="results-grid__export-btn" onclick={onExport}>Export</button>
@@ -197,7 +231,17 @@
           >
             <div class="grid-cell grid-cell--row-num">{absIdx + 1}</div>
             {#each row as cell, ci}
-              <div class="grid-cell" class:grid-cell--null={isNull(cell)} title={formatValue(cell)}>
+              <!-- svelte-ignore a11y_click_events_have_key_events -->
+              <!-- svelte-ignore a11y_no_static_element_interactions -->
+              <div
+                class="grid-cell"
+                class:grid-cell--null={isNull(cell)}
+                role="gridcell"
+                tabindex="0"
+                title={formatValue(cell)}
+                ondblclick={(e) => { e.stopPropagation(); inspectCell = { rowIdx: absIdx, colIdx: ci }; }}
+                oncontextmenu={(e) => { e.stopPropagation(); handleContextMenu(e, absIdx, ci); }}
+              >
                 {#if isNull(cell)}
                   <span class="null-badge">NULL</span>
                 {:else}
@@ -221,9 +265,42 @@
       style="top: {contextMenu.y}px; left: {contextMenu.x}px"
       role="menu"
     >
+      {#if contextMenu.colIdx !== undefined}
+        <button
+          class="ctx-menu__item"
+          onclick={() => {
+            inspectCell = { rowIdx: contextMenu!.rowIdx, colIdx: contextMenu!.colIdx! };
+            contextMenu = null;
+          }}
+          role="menuitem"
+        >
+          🔍 Inspect Cell
+        </button>
+        <button
+          class="ctx-menu__item"
+          onclick={() => copyCell(contextMenu!.rowIdx, contextMenu!.colIdx!)}
+          role="menuitem"
+        >
+          Copy Cell Value
+        </button>
+      {/if}
       <button class="ctx-menu__item" onclick={() => copyRowCsv(contextMenu!.rowIdx)} role="menuitem">Copy Row as CSV</button>
       <button class="ctx-menu__item" onclick={() => copyRowJson(contextMenu!.rowIdx)} role="menuitem">Copy Row as JSON</button>
     </div>
+  {/if}
+
+  <!-- Slide-over Cell Inspector -->
+  {#if inspectCell && sortedRows[inspectCell.rowIdx]}
+    {@const targetField = fields[inspectCell.colIdx]}
+    {@const cellVal = sortedRows[inspectCell.rowIdx][inspectCell.colIdx]}
+    <CellInspector
+      fieldName={targetField?.name ?? 'Cell'}
+      dataType={targetField?.data_type}
+      rowNumber={inspectCell.rowIdx + 1}
+      value={cellVal}
+      editable={false}
+      onClose={() => { inspectCell = null; }}
+    />
   {/if}
 </div>
 
@@ -267,6 +344,39 @@
   }
 
 
+
+  .results-grid__cap-selector {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 1rem;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+
+  .cap-select {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    color: var(--text-primary);
+    font-size: 0.75rem;
+    padding: 1px 4px;
+  }
+
+  .results-grid__load-more-btn {
+    background: rgba(99, 102, 241, 0.15);
+    border: 1px solid rgba(99, 102, 241, 0.3);
+    color: var(--accent);
+    padding: 0.125rem 0.5rem;
+    border-radius: 3px;
+    cursor: pointer;
+    font-size: 0.75rem;
+    font-weight: 500;
+  }
+
+  .results-grid__load-more-btn:hover {
+    background: rgba(99, 102, 241, 0.25);
+  }
 
   .results-grid__export-btn {
     margin-left: auto;

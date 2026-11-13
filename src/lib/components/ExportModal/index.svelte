@@ -13,7 +13,7 @@
 
   let { sessionId, sql, onClose, onBusyChange }: Props = $props();
 
-  let format = $state<'csv' | 'json'>('csv');
+  let format = $state<'csv' | 'json' | 'sql'>('csv');
   let delimiter = $state(',');
   let prettyJson = $state(true);
   let filePath = $state('');
@@ -24,7 +24,7 @@
 
   async function pickFile() {
     try {
-      const ext = format === 'csv' ? 'csv' : 'json';
+      const ext = format === 'csv' ? 'csv' : (format === 'json' ? 'json' : 'sql');
       const path = await save({
         defaultPath: `export.${ext}`,
         filters: [{ name: ext.toUpperCase(), extensions: [ext] }],
@@ -55,12 +55,18 @@
           filePath,
           delimiter: delimiter.length > 0 ? delimiter[0] : ',',
         });
-      } else {
+      } else if (format === 'json') {
         rowCount = await invoke<number>('export_to_json', {
           sessionId,
           sql,
           filePath,
           pretty: prettyJson,
+        });
+      } else {
+        rowCount = await invoke<number>('export_to_sql', {
+          sessionId,
+          sql,
+          filePath,
         });
       }
       result = `Exported ${rowCount.toLocaleString()} rows to ${filePath}`;
@@ -98,6 +104,9 @@
           <label class="radio">
             <input type="radio" bind:group={format} value="json" /> JSON
           </label>
+          <label class="radio">
+            <input type="radio" bind:group={format} value="sql" /> SQL INSERT
+          </label>
         </div>
       </div>
 
@@ -111,7 +120,7 @@
             <option value="|">Pipe (|)</option>
           </select>
         </div>
-      {:else}
+      {:else if format === 'json'}
         <div class="form-group">
           <label class="checkbox">
             <input type="checkbox" bind:checked={prettyJson} /> Pretty print JSON

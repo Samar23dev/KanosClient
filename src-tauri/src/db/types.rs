@@ -173,6 +173,16 @@ pub struct TableIndex {
     pub primary: bool,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TableRelation {
+    pub constraint_name: Option<String>,
+    pub from_table: String,
+    pub from_column: String,
+    pub to_table: String,
+    pub to_column: String,
+    pub schema: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum RoutineType {
@@ -362,6 +372,16 @@ pub struct SavedConnection {
     pub id: String,
     pub name: String,
     pub config_json: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SavedQuery {
+    pub id: String,
+    pub connection_id: Option<String>,
+    pub title: String,
+    pub sql: String,
     pub created_at: i64,
     pub updated_at: i64,
 }

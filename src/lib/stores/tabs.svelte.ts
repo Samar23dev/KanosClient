@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { confirm } from '@tauri-apps/plugin-dialog';
 import { decodeTableContent, encodeTableContent, type PersistedTab } from '../tabPersistence';
 
-export type TabType = 'query' | 'table' | 'history';
+export type TabType = 'query' | 'table' | 'history' | 'erd';
 export interface Tab {
   id: string;
   type: TabType;
@@ -76,6 +76,13 @@ export function addTableTab(tableName: string, schemaName?: string, connectionId
     position: nextPosition++, isActive: false, connectionId });
 }
 
+export function openErdTab(): string {
+  const existing = tabState.tabs.find(t => t.type === 'erd');
+  if (existing) { setActive(existing.id); return existing.id; }
+  return addTab({ id: crypto.randomUUID(), type: 'erd', title: 'ERD Visualizer',
+    position: nextPosition++, isActive: false });
+}
+
 const closing = new Set<string>();
 export async function closeTab(id: string) {
   const tab = tabState.tabs.find(t => t.id === id);
@@ -136,6 +143,18 @@ export function setTabBusy(id: string, busy: boolean) {
 export function renameTab(id: string, title: string) {
   const tab = tabState.tabs.find(t => t.id === id);
   if (tab) { tab.title = title; persistTab(tab); }
+}
+
+export function moveTab(fromIndex: number, toIndex: number) {
+  if (fromIndex < 0 || fromIndex >= tabState.tabs.length || toIndex < 0 || toIndex >= tabState.tabs.length || fromIndex === toIndex) return;
+  const newTabs = [...tabState.tabs];
+  const [moved] = newTabs.splice(fromIndex, 1);
+  newTabs.splice(toIndex, 0, moved);
+  newTabs.forEach((t, i) => {
+    t.position = i;
+    persistTab(t);
+  });
+  tabState.tabs = newTabs;
 }
 
 export function markTabClean(id: string) { setTabDirty(id, false); }

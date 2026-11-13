@@ -476,6 +476,38 @@ impl DatabaseDriver for SqliteDriver {
         .await
     }
 
+    async fn list_relations(
+        &self,
+        table: &str,
+        schema: Option<&str>,
+    ) -> KanosResult<Vec<TableRelation>> {
+        let table = table.to_string();
+        let schema = schema.unwrap_or("main").to_string();
+        self.with_conn(move |c| {
+            let mut stmt = c
+                .prepare("SELECT \"table\", \"from\", \"to\" FROM pragma_foreign_key_list(?1, ?2)")
+                .map_err(query_error)?;
+            let rows = stmt
+                .query_map([&table, &schema], |r| {
+                    Ok(TableRelation {
+                        constraint_name: None,
+                        from_table: table.clone(),
+                        from_column: r.get(1)?,
+                        to_table: r.get(0)?,
+                        to_column: r.get(2)?,
+                        schema: Some(schema.clone()),
+                    })
+                })
+                .map_err(query_error)?;
+            let mut relations = Vec::new();
+            for rel in rows {
+                relations.push(rel.map_err(query_error)?);
+            }
+            Ok(relations)
+        })
+        .await
+    }
+
     async fn execute_query(&self, sql: &str) -> KanosResult<Vec<QueryResult>> {
         if sql.contains('\0') {
             return Err(invalid("SQL must not contain NUL bytes"));

@@ -18,6 +18,8 @@ export interface ConnectionConfig {
   tls?: TlsConfig;
   connection_url?: string;
   redis_db_index?: number;
+  /** Environment label for safety rail UI; stored in saved config JSON only. */
+  environment?: 'production' | 'staging' | 'dev' | 'local' | null;
 }
 
 export interface SshConfig {
@@ -75,6 +77,8 @@ export const connection = $state({
   savedConnections: [] as SavedConnection[],
   isConnecting: false,
   isExecuting: false,
+  isReconnecting: false,
+  reconnectAttempt: 0,
   connectionError: null as string | null,
 });
 
@@ -111,6 +115,58 @@ export async function disconnect() {
   connection.savedConnectionId = null;
   connection.serverInfo = null;
   connection.isExecuting = false;
+  connection.isReconnecting = false;
+  connection.reconnectAttempt = 0;
+}
+
+export async function reconnect(): Promise<string> {
+  if (!connection.activeConfig || connection.isConnecting || connection.isReconnecting) {
+    throw new Error('No active connection configuration to reconnect.');
+  }
+
+  connection.isReconnecting = true;
+  connection.connectionError = null;
+
+  const maxAttempts = 3;
+  let attempt = 0;
+
+  try {
+    // If a session exists, try graceful disconnect first
+    if (connection.sessionId) {
+      try {
+        await invoke('disconnect', { sessionId: connection.sessionId });
+      } catch {
+        // Disconnect may fail if connection was lost
+      }
+      connection.sessionId = null;
+    }
+
+    const config = structuredClone($state.snapshot(connection.activeConfig));
+
+    while (attempt < maxAttempts) {
+      attempt++;
+      connection.reconnectAttempt = attempt;
+      try {
+        const id = await invoke<string>('connect', { config });
+        connection.sessionId = id;
+        connection.reconnectAttempt = 0;
+        connection.isReconnecting = false;
+        return id;
+      } catch (err) {
+        if (attempt >= maxAttempts) throw err;
+        // Exponential backoff: 1s, 2s, 4s...
+        const backoffMs = Math.pow(2, attempt - 1) * 1000;
+        await new Promise(r => setTimeout(r, backoffMs));
+      }
+    }
+    throw new Error('Reconnection failed after maximum attempts.');
+  } catch (e: any) {
+    connection.connectionError = `Reconnection failed: ${String(e)}`;
+    throw e;
+  } finally {
+    connection.isReconnecting = false;
+    connection.reconnectAttempt = 0;
+  }
 }
 
 export async function testConnection(config: ConnectionConfig): Promise<ServerInfo> {

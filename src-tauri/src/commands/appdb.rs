@@ -2,7 +2,7 @@ use chrono::Utc;
 use tauri::State;
 use uuid::Uuid;
 
-use crate::db::types::{ConnectionConfig, HistoryEntry, OpenTab, SavedConnection};
+use crate::db::types::{ConnectionConfig, HistoryEntry, OpenTab, SavedConnection, SavedQuery};
 use crate::state::{redact_config_json, AppState};
 
 // ============================================================
@@ -78,7 +78,7 @@ fn list_connections_db(db: &rusqlite::Connection) -> Result<Vec<SavedConnection>
         .map_err(|e| format!("DB error: {}", e))?;
 
     let connections: Vec<SavedConnection> = stmt
-        .query_map([], |row| connection_row(row))
+        .query_map([], connection_row)
         .map_err(|e| format!("DB error: {}", e))?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| format!("DB row error: {}", e))?;
@@ -406,6 +406,110 @@ pub fn set_setting(state: State<'_, AppState>, key: String, value: String) -> Re
         "INSERT INTO settings (key, value) VALUES (?1, ?2) \
          ON CONFLICT(key) DO UPDATE SET value = excluded.value",
         rusqlite::params![key, value],
+    )
+    .map_err(|e| format!("DB error: {}", e))?;
+
+    Ok(())
+}
+
+// ============================================================
+// Saved Queries
+// ============================================================
+
+#[tauri::command]
+pub fn save_query(
+    state: State<'_, AppState>,
+    id: Option<String>,
+    connection_id: Option<String>,
+    title: String,
+    sql: String,
+) -> Result<String, String> {
+    let db = state
+        .app_db
+        .lock()
+        .map_err(|_| "DB lock poisoned".to_string())?;
+
+    let qid = id.unwrap_or_else(|| Uuid::new_v4().to_string());
+    let now = Utc::now().timestamp();
+
+    db.execute(
+        "INSERT INTO saved_queries (id, connection_id, title, sql, created_at, updated_at) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
+         ON CONFLICT(id) DO UPDATE SET \
+           connection_id = excluded.connection_id, \
+           title = excluded.title, \
+           sql = excluded.sql, \
+           updated_at = excluded.updated_at",
+        rusqlite::params![qid, connection_id, title, sql, now, now],
+    )
+    .map_err(|e| format!("DB error: {}", e))?;
+
+    Ok(qid)
+}
+
+#[tauri::command]
+pub fn list_saved_queries(
+    state: State<'_, AppState>,
+    connection_id: Option<String>,
+) -> Result<Vec<SavedQuery>, String> {
+    let db = state
+        .app_db
+        .lock()
+        .map_err(|_| "DB lock poisoned".to_string())?;
+
+    let mut stmt = match connection_id {
+        Some(_) => db
+            .prepare(
+                "SELECT id, connection_id, title, sql, created_at, updated_at \
+                 FROM saved_queries \
+                 WHERE connection_id IS NULL OR connection_id = ?1 \
+                 ORDER BY updated_at DESC",
+            )
+            .map_err(|e| format!("DB error: {}", e))?,
+        None => db
+            .prepare(
+                "SELECT id, connection_id, title, sql, created_at, updated_at \
+                 FROM saved_queries \
+                 ORDER BY updated_at DESC",
+            )
+            .map_err(|e| format!("DB error: {}", e))?,
+    };
+
+    let params: Vec<&dyn rusqlite::ToSql> = match &connection_id {
+        Some(cid) => vec![cid],
+        None => vec![],
+    };
+
+    let rows = stmt
+        .query_map(rusqlite::params_from_iter(params), |row| {
+            Ok(SavedQuery {
+                id: row.get(0)?,
+                connection_id: row.get(1)?,
+                title: row.get(2)?,
+                sql: row.get(3)?,
+                created_at: row.get(4)?,
+                updated_at: row.get(5)?,
+            })
+        })
+        .map_err(|e| format!("DB error: {}", e))?;
+
+    let mut list = Vec::new();
+    for r in rows {
+        list.push(r.map_err(|e| format!("DB error: {}", e))?);
+    }
+    Ok(list)
+}
+
+#[tauri::command]
+pub fn delete_saved_query(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    let db = state
+        .app_db
+        .lock()
+        .map_err(|_| "DB lock poisoned".to_string())?;
+
+    db.execute(
+        "DELETE FROM saved_queries WHERE id = ?1",
+        rusqlite::params![id],
     )
     .map_err(|e| format!("DB error: {}", e))?;
 

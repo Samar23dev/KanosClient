@@ -45,6 +45,7 @@ export const schemaState = $state({
   views: [] as TableOrView[],
   routines: [] as Routine[],
   databases: [] as string[],
+  columnsByTable: {} as Record<string, TableColumn[]>,
   isLoading: false,
   error: null as string | null,
   schemaFilter: '',
@@ -113,6 +114,7 @@ export function clearSchema() {
   schemaState.views = [];
   schemaState.routines = [];
   schemaState.databases = [];
+  schemaState.columnsByTable = {};
   schemaState.error = null;
   schemaState.isLoading = false;
 }

@@ -1,7 +1,6 @@
 use async_trait::async_trait;
 use sqlx::mysql::{MySqlConnectOptions, MySqlPool, MySqlPoolOptions, MySqlRow};
 use sqlx::{Column, Row, TypeInfo};
-use std::str::FromStr;
 use std::time::Instant;
 
 use super::types::*;
@@ -379,6 +378,55 @@ impl DatabaseDriver for MysqlDriver {
         Ok(rows.into_iter().map(|(c,)| c).collect())
     }
 
+    async fn list_relations(
+        &self,
+        table: &str,
+        schema: Option<&str>,
+    ) -> KanosResult<Vec<TableRelation>> {
+        let pool = self.get_pool()?;
+        let db = schema
+            .or(self.config.database.as_deref())
+            .ok_or_else(|| KanosError::NotFound("No database selected".to_string()))?;
+
+        let rows = sqlx::query(
+            "SELECT \
+                CONSTRAINT_NAME, \
+                TABLE_NAME, \
+                COLUMN_NAME, \
+                REFERENCED_TABLE_NAME, \
+                REFERENCED_COLUMN_NAME \
+             FROM information_schema.KEY_COLUMN_USAGE \
+             WHERE TABLE_SCHEMA = ? \
+               AND TABLE_NAME = ? \
+               AND REFERENCED_TABLE_NAME IS NOT NULL \
+             ORDER BY CONSTRAINT_NAME, ORDINAL_POSITION",
+        )
+        .bind(db)
+        .bind(table)
+        .fetch_all(pool)
+        .await?;
+
+        let mut relations = Vec::new();
+        for r in rows {
+            let constraint: Option<String> = r.try_get(0).ok();
+            let from_table: String = r.try_get(1).unwrap_or_else(|_| table.to_string());
+            let from_column: String = r.try_get(2).unwrap_or_default();
+            let to_table: String = r.try_get(3).unwrap_or_default();
+            let to_column: String = r.try_get(4).unwrap_or_default();
+
+            relations.push(TableRelation {
+                constraint_name: constraint,
+                from_table,
+                from_column,
+                to_table,
+                to_column,
+                schema: Some(db.to_string()),
+            });
+        }
+
+        Ok(relations)
+    }
+
     async fn execute_query(&self, sql: &str) -> KanosResult<Vec<QueryResult>> {
         let pool = self.get_pool()?;
         let start = Instant::now();
@@ -560,10 +608,7 @@ impl DatabaseDriver for MysqlDriver {
                     .keys()
                     .map(|k| format!("`{}`", k.replace('`', "")))
                     .collect();
-                let vals: Vec<String> = row_data
-                    .values()
-                    .map(|v| json_to_mysql_literal(v))
-                    .collect();
+                let vals: Vec<String> = row_data.values().map(json_to_mysql_literal).collect();
                 let sql = format!(
                     "INSERT INTO {} ({}) VALUES ({})",
                     table_ref,

@@ -3,6 +3,11 @@
   import { confirm } from '@tauri-apps/plugin-dialog';
   import { untrack } from 'svelte';
   import ExportModal from '../ExportModal/index.svelte';
+  import FilterBar, { type FilterPill } from './FilterBar.svelte';
+  import CellInspector from '../CellInspector/index.svelte';
+  import ColumnFilterModal from './ColumnFilterModal.svelte';
+  import TableProperties from './TableProperties.svelte';
+  import ImportModal from '../ImportModal/index.svelte';
   import { setTabDirty, setTabBusy } from '$lib/stores/tabs.svelte.ts';
   import { loadColumns, type TableColumn } from '$lib/stores/schema.svelte.ts';
   import { selectTableSql } from '$lib/sql';
@@ -18,10 +23,12 @@
     schemaName?: string;
     connectionType?: string;
     readOnly?: boolean;
+    onNavigateFk?: (targetTable: string, targetColumn: string, value: any, schema?: string) => void;
   }
-  let { tabId, sessionId, tableName, schemaName, connectionType = 'generic', readOnly = false }: Props = $props();
+  let { tabId, sessionId, tableName, schemaName, connectionType = 'generic', readOnly = false, onNavigateFk }: Props = $props();
   let fields = $state<QueryField[]>([]);
   let columns = $state<TableColumn[]>([]);
+  let relations = $state<{ from_table: string; from_column: string; to_table: string; to_column: string; schema?: string | null }[]>([]);
   let rows = $state<JsonValue[][]>([]);
   let primaryKeys = $state<string[]>([]);
   let isLoading = $state(false);
@@ -29,6 +36,7 @@
   let isExporting = $state(false);
   let error = $state<string | null>(null);
   let showExport = $state(false);
+  let showImport = $state(false);
   let page = $state(0);
   let pageSize = $state(100);
   let hasMore = $state(false);
@@ -39,6 +47,11 @@
   let editCell = $state<{ rowIdx: number; colIdx: number; isNew: boolean } | null>(null);
   let editValue = $state('');
   let editMode = $state<CellMode>('text');
+  let activeFilters = $state<FilterPill[]>([]);
+  let inspectCellModal = $state<{ rowIdx: number; colIdx: number; isNew?: boolean } | null>(null);
+  let showColumnPicker = $state(false);
+  let visibleColumnNames = $state<string[] | null>(null);
+  let viewMode = $state<'data' | 'structure'>('data');
   let loadGeneration = 0;
   let navigating = false;
 
@@ -46,6 +59,13 @@
   const hasPendingChanges = $derived(Object.keys(editedCells).length > 0 || deletedRows.length > 0 || newRows.length > 0 || editCell !== null);
   const canWrite = $derived(!readOnly && primaryKeys.length > 0 && fields.length > 0);
   const exportSql = $derived(selectTableSql(tableName, schemaName, connectionType));
+  const fkMap = $derived.by(() => {
+    const map = new Map<string, { to_table: string; to_column: string; schema?: string | null }>();
+    for (const rel of relations) {
+      map.set(rel.from_column, rel);
+    }
+    return map;
+  });
 
   $effect(() => { setTabDirty(tabId, hasPendingChanges); });
   $effect(() => { setTabBusy(tabId, busy); });
@@ -62,19 +82,28 @@
     isLoading = true;
     error = null;
     try {
-      const [pks, metadata] = await Promise.all([
+      const [pks, metadata, rels] = await Promise.all([
         invoke<string[]>('get_primary_keys', { sessionId: sid, table, schema: schema ?? null }),
         loadColumns(sid, table, schema),
+        invoke<{ from_table: string; from_column: string; to_table: string; to_column: string; schema?: string | null }[]>('list_relations', { sessionId: sid, table, schema: schema ?? null }).catch(() => []),
       ]);
       const result = await invoke<QueryResult>('select_top', {
         sessionId: sid,
         params: { table, schema: schema ?? null, offset: targetPage * targetSize, limit: targetSize + 1,
-          order_by: pks.map(field => ({ field, direction: 'ASC' })), filters: [], select_columns: null },
+          order_by: pks.map(field => ({ field, direction: 'ASC' })),
+          filters: activeFilters.map((p, i) => ({
+            field: p.field,
+            operator: p.operator,
+            value: ['is_null', 'is_not_null'].includes(p.operator) ? null : p.value,
+            connector: i < activeFilters.length - 1 ? p.connector : null,
+          })),
+          select_columns: null },
       });
       if (request !== loadGeneration) return;
       const window = pageWindow(result.rows, targetSize);
       primaryKeys = pks;
       columns = metadata;
+      relations = rels;
       fields = normalizeQueryFields(result.fields, metadata);
       rows = window.rows;
       hasMore = window.hasMore;
@@ -153,6 +182,33 @@
     } catch (e) { error = String(e); return false; }
   }
 
+  function onInspectorSave(newVal: JsonValue) {
+    if (!inspectCellModal) return;
+    const { rowIdx, colIdx, isNew } = inspectCellModal;
+    const field = fields[colIdx];
+    try {
+      const restriction = cellWriteRestriction(field, newVal);
+      if (restriction) throw new Error(restriction);
+      if (isNew) {
+        const row = { ...newRows[rowIdx] };
+        if (newVal === undefined) delete row[field.name];
+        else row[field.name] = newVal;
+        newRows = newRows.map((r, i) => i === rowIdx ? row : r);
+      } else {
+        const changes = { ...editedCells };
+        const key = `${rowIdx},${colIdx}`;
+        if (JSON.stringify(newVal) === JSON.stringify(rows[rowIdx][colIdx])) delete changes[key];
+        else changes[key] = newVal;
+        editedCells = changes;
+      }
+      inspectCellModal = null;
+      editCell = null;
+      error = null;
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
   function deleteSelectedRows() {
     if (!canWrite || busy || editCell) return;
     deletedRows = [...new Set([...deletedRows, ...selectedRows.filter(rowCanWrite)])];
@@ -204,17 +260,47 @@
 <div class="table-view">
   <div class="table-view__toolbar">
     <span class="table-view__title">{schemaName ? `${schemaName}.` : ''}{tableName}</span>
+    <div class="view-mode-toggle">
+      <button class="toggle-btn" class:toggle-btn--active={viewMode === 'data'} onclick={() => { viewMode = 'data'; }} title="View Data">Data</button>
+      <button class="toggle-btn" class:toggle-btn--active={viewMode === 'structure'} onclick={() => { viewMode = 'structure'; }} title="View Structure / Schema">Structure</button>
+    </div>
     <div class="toolbar-sep"></div>
-    <button class="toolbar-btn" onclick={() => navigate(page)} disabled={busy} title="Refresh" aria-label="Refresh">↺</button>
-    <button class="toolbar-btn" onclick={() => { if (canWrite && !busy) newRows = [...newRows, {}]; }} disabled={!canWrite || busy || !!editCell} title="Add row" aria-label="Add row">+</button>
-    <button class="toolbar-btn toolbar-btn--danger" onclick={deleteSelectedRows} disabled={!canWrite || busy || !selectedRows.length || !!editCell} title="Delete selected rows" aria-label="Delete selected rows">🗑</button>
-    {#if hasPendingChanges}
-      <span class="pending-badge">{Object.keys(editedCells).length + deletedRows.length + newRows.length} change(s)</span>
-      <button class="toolbar-btn toolbar-btn--primary" onclick={applyChanges} disabled={busy}>✓ {isApplying ? 'Applying…' : 'Apply'}</button>
-      <button class="toolbar-btn" onclick={discardChanges} disabled={busy}>✕ Discard</button>
+    {#if viewMode === 'data'}
+      <button class="toolbar-btn" onclick={() => navigate(page)} disabled={busy} title="Refresh" aria-label="Refresh">↺</button>
+      <button class="toolbar-btn" onclick={() => { if (canWrite && !busy) newRows = [...newRows, {}]; }} disabled={!canWrite || busy || !!editCell} title="Add row" aria-label="Add row">+</button>
+      <button class="toolbar-btn toolbar-btn--danger" onclick={deleteSelectedRows} disabled={!canWrite || busy || !selectedRows.length || !!editCell} title="Delete selected rows" aria-label="Delete selected rows">🗑</button>
+      {#if hasPendingChanges}
+        <span class="pending-badge">{Object.keys(editedCells).length + deletedRows.length + newRows.length} change(s)</span>
+        <button class="toolbar-btn toolbar-btn--primary" onclick={applyChanges} disabled={busy}>✓ {isApplying ? 'Applying…' : 'Apply'}</button>
+        <button class="toolbar-btn" onclick={discardChanges} disabled={busy}>✕ Discard</button>
+      {/if}
+      <button class="toolbar-btn" onclick={() => { showColumnPicker = true; }} disabled={busy || fields.length === 0} title="Choose columns to display" aria-label="Columns">⊞ Columns{visibleColumnNames ? ` (${visibleColumnNames.length}/${fields.length})` : ''}</button>
+      <button class="toolbar-btn toolbar-btn--import" onclick={() => (showImport = true)} disabled={busy || !canWrite} title="Import data from CSV/JSON">Import</button>
+      <button class="toolbar-btn toolbar-btn--export" onclick={() => (showExport = true)} disabled={busy || !canExecuteQueries(connectionType, readOnly)}>Export</button>
     {/if}
-    <button class="toolbar-btn toolbar-btn--export" onclick={() => (showExport = true)} disabled={busy || !canExecuteQueries(connectionType, readOnly)}>Export</button>
   </div>
+  {#if viewMode === 'structure'}
+    <TableProperties
+      {sessionId}
+      {tableName}
+      {schemaName}
+      {connectionType}
+      onSwitchToData={() => { viewMode = 'data'; }}
+    />
+  {:else}
+  {#if fields.length > 0}
+    <FilterBar
+      {fields}
+      onApply={(pills) => {
+        activeFilters = pills;
+        void navigate(0);
+      }}
+      onClear={() => {
+        activeFilters = [];
+        void navigate(0);
+      }}
+    />
+  {/if}
   {#if !isLoading && !canWrite}
     <div class="table-notice">{readOnly ? 'Read-only workspace.' : 'No primary key: table editing is disabled. Use SQL for changes.'}</div>
   {:else if !isLoading}
@@ -248,6 +334,7 @@
           {#if editCell.isNew}<option value="default">DEFAULT (omit column)</option>{/if}
         </select>
         <input id="cell-editor-value" class="edit-value" bind:value={editValue} disabled={editMode === 'null' || editMode === 'default'} aria-label="Cell value" onkeydown={(e) => { if (e.key === 'Escape') { e.preventDefault(); editCell = null; } }} />
+        <button class="toolbar-btn" type="button" onclick={() => { inspectCellModal = { rowIdx: editCell!.rowIdx, colIdx: editCell!.colIdx, isNew: editCell!.isNew }; }} title="Open in rich inspector">🔍 Inspector</button>
         <button class="toolbar-btn toolbar-btn--primary" type="submit">Set value</button>
         <button class="toolbar-btn" type="button" onclick={() => { editCell = null; error = null; }}>Cancel</button>
       </form>
@@ -259,7 +346,11 @@
       <div class="grid-wrapper" role="grid" aria-label={tableName}>
         <div class="grid-header" role="row">
           <div class="grid-cell grid-cell--num" role="columnheader">#</div>
-          {#each fields as field}<div class="grid-cell grid-cell--header" role="columnheader" title={`${field.data_type ?? ''}${field.generated ? ' · generated (read-only)' : ''}`}>{field.name}{field.generated ? ' (generated)' : ''}</div>{/each}
+          {#each fields as field}
+            {#if visibleColumnNames === null || visibleColumnNames.includes(field.name)}
+              <div class="grid-cell grid-cell--header" role="columnheader" title={`${field.data_type ?? ''}${field.generated ? ' · generated (read-only)' : ''}`}>{field.name}{field.generated ? ' (generated)' : ''}</div>
+            {/if}
+          {/each}
         </div>
         <div class="grid-body">
           {#each rows as row, rowIdx}
@@ -268,11 +359,31 @@
                 <input type="checkbox" aria-label="Select row {page * pageSize + rowIdx + 1}" checked={selectedRows.includes(rowIdx)} disabled={!rowCanWrite(rowIdx) || busy || deletedRows.includes(rowIdx)} onchange={(e) => { selectedRows = e.currentTarget.checked ? [...selectedRows, rowIdx] : selectedRows.filter(i => i !== rowIdx); }} />
               </div>
               {#each fields as field, colIdx}
-                {@const value = displayValue(rowIdx, colIdx)}
-                <div class="grid-cell" class:grid-cell--edited={Object.hasOwn(editedCells, `${rowIdx},${colIdx}`)} class:grid-cell--null={value === null} class:grid-cell--locked={!cellCanWrite(rowIdx, colIdx)} role="gridcell" aria-readonly={!cellCanWrite(rowIdx, colIdx)} tabindex="0"
-                  ondblclick={() => beginEdit(rowIdx, colIdx)} onkeydown={(e) => { if (e.key === 'Enter') beginEdit(rowIdx, colIdx); }} title={cellTitle(field, value)}>
-                  {#if value === null}<span class="null-badge">NULL</span>{:else}{formatValue(value)}{/if}
-                </div>
+                {#if visibleColumnNames === null || visibleColumnNames.includes(field.name)}
+                  {@const value = displayValue(rowIdx, colIdx)}
+                  <div class="grid-cell" class:grid-cell--edited={Object.hasOwn(editedCells, `${rowIdx},${colIdx}`)} class:grid-cell--null={value === null} class:grid-cell--locked={!cellCanWrite(rowIdx, colIdx)} role="gridcell" aria-readonly={!cellCanWrite(rowIdx, colIdx)} tabindex="0"
+                    ondblclick={() => beginEdit(rowIdx, colIdx)}
+                    oncontextmenu={(e) => { e.preventDefault(); inspectCellModal = { rowIdx, colIdx }; }}
+                    onkeydown={(e) => { if (e.key === 'Enter') beginEdit(rowIdx, colIdx); }} title={cellTitle(field, value)}>
+                    {#if value === null}
+                      <span class="null-badge">NULL</span>
+                    {:else}
+                      <span>{formatValue(value)}</span>
+                      {#if fkMap.has(field.name) && onNavigateFk}
+                        {@const rel = fkMap.get(field.name)!}
+                        <button
+                          class="fk-jump-btn"
+                          title={`Jump to ${rel.to_table}.${rel.to_column} = ${formatValue(value)}`}
+                          onclick={(e) => {
+                            e.stopPropagation();
+                            onNavigateFk?.(rel.to_table, rel.to_column, value, rel.schema ?? undefined);
+                          }}
+                          aria-label={`Jump to ${rel.to_table}`}
+                        >↗</button>
+                      {/if}
+                    {/if}
+                  </div>
+                {/if}
               {/each}
             </div>
           {/each}
@@ -280,7 +391,9 @@
             <div class="grid-row grid-row--new" role="row">
               <div class="grid-cell grid-cell--num" role="gridcell"><button class="toolbar-btn" disabled={busy || !!editCell} onclick={() => { newRows = newRows.filter((_, i) => i !== rowIdx); }} aria-label="Remove new row">×</button></div>
               {#each fields as field, colIdx}
-                <div class="grid-cell" class:grid-cell--locked={!cellCanWrite(rowIdx, colIdx, true)} role="gridcell" aria-readonly={!cellCanWrite(rowIdx, colIdx, true)} tabindex="0" title={cellTitle(field, row[field.name])} ondblclick={() => beginEdit(rowIdx, colIdx, true)} onkeydown={(e) => { if (e.key === 'Enter') beginEdit(rowIdx, colIdx, true); }}>{field.generated ? 'GENERATED' : formatValue(row[field.name])}</div>
+                {#if visibleColumnNames === null || visibleColumnNames.includes(field.name)}
+                  <div class="grid-cell" class:grid-cell--locked={!cellCanWrite(rowIdx, colIdx, true)} role="gridcell" aria-readonly={!cellCanWrite(rowIdx, colIdx, true)} tabindex="0" title={cellTitle(field, row[field.name])} ondblclick={() => beginEdit(rowIdx, colIdx, true)} oncontextmenu={(e) => { e.preventDefault(); inspectCellModal = { rowIdx, colIdx, isNew: true }; }} onkeydown={(e) => { if (e.key === 'Enter') beginEdit(rowIdx, colIdx, true); }}>{field.generated ? 'GENERATED' : formatValue(row[field.name])}</div>
+                {/if}
               {/each}
             </div>
           {/each}
@@ -303,8 +416,45 @@
       <option value={50}>50 rows</option><option value={100}>100 rows</option><option value={500}>500 rows</option>
     </select>
   </div>
+  {/if}
 </div>
 {#if showExport}<ExportModal {sessionId} sql={exportSql} onBusyChange={(value) => { isExporting = value; setTabBusy(tabId, value); }} onClose={() => (showExport = false)} />{/if}
+{#if showImport}
+  <ImportModal
+    {sessionId}
+    {tableName}
+    {schemaName}
+    {connectionType}
+    {fields}
+    onClose={() => { showImport = false; }}
+    onSuccess={() => { void navigate(page); }}
+  />
+{/if}
+{#if inspectCellModal}
+  {@const rowIdx = inspectCellModal.rowIdx}
+  {@const colIdx = inspectCellModal.colIdx}
+  {@const isNew = inspectCellModal.isNew ?? false}
+  {@const targetField = fields[colIdx]}
+  {@const currentVal = isNew ? newRows[rowIdx]?.[targetField?.name] : displayValue(rowIdx, colIdx)}
+  <CellInspector
+    fieldName={targetField?.name ?? 'Cell'}
+    dataType={targetField?.data_type}
+    rowNumber={rowIdx + 1}
+    value={currentVal}
+    editable={canWrite && cellCanWrite(rowIdx, colIdx, isNew)}
+    onSave={onInspectorSave}
+    onClose={() => { inspectCellModal = null; }}
+  />
+{/if}
+{#if showColumnPicker}
+  <ColumnFilterModal
+    columns={fields.map(f => ({ name: f.name, data_type: f.data_type, visible: visibleColumnNames === null || visibleColumnNames.includes(f.name) }))}
+    onApply={(names) => {
+      visibleColumnNames = names.length === fields.length ? null : names;
+    }}
+    onClose={() => { showColumnPicker = false; }}
+  />
+{/if}
 
 <style>
   .table-notice { padding: 0.375rem 0.75rem; font-size: 0.75rem; color: var(--text-muted); }
@@ -373,11 +523,59 @@
     margin-right: 0.25rem;
   }
 
+  .fk-jump-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: 0.375rem;
+    padding: 0 0.25rem;
+    background: rgba(99, 102, 241, 0.15);
+    border: 1px solid rgba(99, 102, 241, 0.3);
+    border-radius: 3px;
+    color: var(--accent);
+    font-size: 0.6875rem;
+    cursor: pointer;
+    line-height: 1;
+    height: 16px;
+    transition: all 0.1s;
+  }
+  .fk-jump-btn:hover {
+    background: var(--accent);
+    color: #ffffff;
+  }
+
   .toolbar-sep {
     width: 1px;
     height: 18px;
     background: var(--border);
     margin: 0 0.25rem;
+  }
+
+  .view-mode-toggle {
+    display: inline-flex;
+    background: var(--bg-primary);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 2px;
+    gap: 2px;
+  }
+  .toggle-btn {
+    padding: 0.125rem 0.5rem;
+    font-size: 0.75rem;
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    border-radius: 3px;
+    cursor: pointer;
+    font-weight: 500;
+    transition: all 0.1s;
+  }
+  .toggle-btn:hover {
+    color: var(--text-primary);
+  }
+  .toggle-btn--active {
+    background: var(--accent);
+    color: #fff;
   }
 
   .toolbar-btn {
@@ -393,7 +591,8 @@
   .toolbar-btn:hover { background: var(--bg-hover); }
   .toolbar-btn--primary { background: var(--accent); color: #fff; border-color: var(--accent); }
   .toolbar-btn--danger  { color: #f87171; }
-  .toolbar-btn--export  { margin-left: auto; }
+  .toolbar-btn--import  { margin-left: auto; }
+  .toolbar-btn--export  { margin-left: 0; }
 
   .pending-badge {
     font-size: 0.75rem;

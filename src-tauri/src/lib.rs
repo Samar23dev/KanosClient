@@ -30,12 +30,14 @@ pub fn run() {
             connection::get_supported_features,
             // Query execution
             query::execute_query,
+            query::cancel_query,
             // Schema introspection
             schema::list_databases,
             schema::list_tables,
             schema::list_views,
             schema::list_columns,
             schema::list_indexes,
+            schema::list_relations,
             schema::list_routines,
             // Data operations
             data::select_top,
@@ -44,6 +46,7 @@ pub fn run() {
             // Export
             export::export_to_csv,
             export::export_to_json,
+            export::export_to_sql,
             export::export_table,
             // App DB (persistence)
             appdb::save_connection,
@@ -58,6 +61,9 @@ pub fn run() {
             appdb::delete_tab,
             appdb::get_setting,
             appdb::set_setting,
+            appdb::save_query,
+            appdb::list_saved_queries,
+            appdb::delete_saved_query,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

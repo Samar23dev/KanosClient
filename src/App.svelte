@@ -6,22 +6,29 @@
   import TabBar from '$lib/components/TabBar/index.svelte';
   import QueryTab from '$lib/components/QueryEditor/QueryTab.svelte';
   import TableView from '$lib/components/TableEditor/TableView.svelte';
+  import ErdViewer from '$lib/components/ErdViewer/index.svelte';
   import Toast from '$lib/components/Toast/index.svelte';
+  import CommandPalette from '$lib/components/CommandPalette/index.svelte';
+  import ShortcutsModal from '$lib/components/ShortcutsModal/index.svelte';
+  import SchemaDiff from '$lib/components/SchemaDiff/index.svelte';
 
-  import { connection, disconnect } from '$lib/stores/connection.svelte.ts';
-  import { tabState, closeTab, addQueryTab, addTableTab, clearTabs, loadPersistedTabs, canLeaveWorkspace, flushTabPersistence, updateTabContent } from '$lib/stores/tabs.svelte.ts';
+  import { connection, disconnect, reconnect } from '$lib/stores/connection.svelte.ts';
+  import { tabState, closeTab, addQueryTab, addTableTab, openErdTab, clearTabs, loadPersistedTabs, canLeaveWorkspace, flushTabPersistence, updateTabContent } from '$lib/stores/tabs.svelte.ts';
   import { onMount } from 'svelte';
   import { isTauri } from '@tauri-apps/api/core';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { createNativeCloseHandler } from '$lib/nativeClose';
 
-  import { clearSchema } from '$lib/stores/schema.svelte.ts';
+  import { clearSchema, loadSchema } from '$lib/stores/schema.svelte.ts';
   import { defaultQueryContent, isSqlWelcomeQuery } from '$lib/queryDefaults';
 
   let toastRef: { show: (type: 'success' | 'error' | 'warning' | 'info', message: string, duration?: number) => void } | null = $state(null);
   let theme = $state<'dark' | 'light'>('light');
   let sidebarWidth = $state(240);
   let isDragging = $state(false);
+  let commandPaletteOpen = $state(false);
+  let shortcutsModalOpen = $state(false);
+  let schemaDiffOpen = $state(false);
 
   // Toggle theme
   function toggleTheme() {
@@ -67,6 +74,19 @@
     finally { leaving = false; }
   }
 
+  async function handleReconnect() {
+    try {
+      toastRef?.show('info', 'Reconnecting to database…');
+      await reconnect();
+      toastRef?.show('success', 'Reconnected successfully');
+      if (connection.sessionId) {
+        await loadSchema(connection.sessionId);
+      }
+    } catch (err) {
+      toastRef?.show('error', `Reconnection failed: ${String(err)}`);
+    }
+  }
+
   function openTable(tableName: string, schema?: string) {
     if (connection.sessionId && !tabState.isRestoring) addTableTab(tableName, schema, connection.savedConnectionId ?? undefined);
   }
@@ -84,6 +104,14 @@
     if (e.key.toLowerCase() === 'w') {
       e.preventDefault();
       if (tabState.activeTabId) void closeTab(tabState.activeTabId);
+    }
+    if (e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      commandPaletteOpen = !commandPaletteOpen;
+    }
+    if (e.key === '/') {
+      e.preventDefault();
+      shortcutsModalOpen = !shortcutsModalOpen;
     }
   }
 
@@ -168,7 +196,7 @@
     <!-- Workspace layout -->
     <div class="workspace">
       <!-- Title bar -->
-      <div class="title-bar">
+      <div class="title-bar" class:title-bar--production={connection.activeConfig?.environment === 'production'}>
         <span class="title-bar__logo">🗄 KanosClient</span>
         <span class="title-bar__sep">|</span>
         <span class="title-bar__conn">
@@ -177,9 +205,26 @@
         <span class="title-bar__badge">
           {connection.activeConfig?.connection_type ?? ''}
         </span>
+        {#if connection.activeConfig?.environment}
+          <span class="title-bar__env-badge title-bar__env-badge--{connection.activeConfig.environment}">
+            {#if connection.activeConfig.environment === 'production'}⚠ {/if}{connection.activeConfig.environment.toUpperCase()}
+          </span>
+        {/if}
         <div class="title-bar__actions">
+          <button class="title-btn title-btn--palette" onclick={() => { commandPaletteOpen = true; }} title="Command palette (Ctrl+K)" aria-label="Open command palette">
+            ⌕ <kbd>Ctrl K</kbd>
+          </button>
+          <button class="title-btn" onclick={() => { shortcutsModalOpen = true; }} title="Keyboard shortcuts (Ctrl+/)" aria-label="Keyboard shortcuts">
+            ⌨
+          </button>
+          <button class="title-btn" onclick={() => { schemaDiffOpen = true; }} title="Schema Diff & Migration Generator" aria-label="Schema diff">
+            Δ Diff
+          </button>
           <button class="title-btn" onclick={toggleTheme} aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}>
             {theme === 'dark' ? '☀' : '🌙'}
+          </button>
+          <button class="title-btn title-btn--reconnect" onclick={handleReconnect} disabled={connection.isReconnecting || leaving || tabState.tabs.some(t => t.isBusy)} title="Reconnect to database" aria-label="Reconnect">
+            {connection.isReconnecting ? `↻ Retry (${connection.reconnectAttempt}/3)` : '↺ Reconnect'}
           </button>
           <button class="title-btn title-btn--disconnect" onclick={handleDisconnect} disabled={leaving || tabState.tabs.some(t => t.isBusy)}>
             ⏻ Disconnect
@@ -188,6 +233,12 @@
       </div>
 
       <!-- Main area -->
+      {#if connection.isReconnecting}
+        <div class="workspace-reconnecting" role="status">
+          <span class="reconnect-spinner">↻</span>
+          <span>Reconnecting to database (Attempt {connection.reconnectAttempt} of 3)…</span>
+        </div>
+      {/if}
       {#if connection.activeConfig?.connection_type !== 'sqlite'}
         <div class="workspace-warning" role="status">Remote database drivers are experimental and not production-ready. Verify behavior with disposable data.</div>
       {/if}
@@ -200,6 +251,7 @@
             connectionId={connection.savedConnectionId ?? undefined}
             onOpenTable={openTable}
             onOpenQuery={openQuery}
+            onOpenErd={() => openErdTab()}
           />
         </aside>
 
@@ -260,6 +312,14 @@
                       tableName={tab.tableName ?? ''}
                       schemaName={tab.schemaName}
                       connectionType={connection.activeConfig?.connection_type ?? 'postgres'}
+                      onNavigateFk={(targetTable, _targetColumn, _val, targetSchema) => {
+                        openTable(targetTable, targetSchema);
+                      }}
+                    />
+                  {:else if tab.type === 'erd'}
+                    <ErdViewer
+                      sessionId={connection.sessionId}
+                      onOpenTable={openTable}
                     />
                   {/if}
                 </div>
@@ -272,6 +332,37 @@
   {/if}
 
   <Toast bind:this={toastRef} />
+
+  <!-- Command Palette — mounted globally, only shown when connected -->
+  {#if connection.sessionId}
+    <CommandPalette
+      open={commandPaletteOpen}
+      onClose={() => { commandPaletteOpen = false; }}
+      onOpenTable={openTable}
+      onNewQuery={() => openQuery('')}
+      onOpenErd={() => openErdTab()}
+      onOpenShortcuts={() => { shortcutsModalOpen = true; }}
+      onOpenDiff={() => { schemaDiffOpen = true; }}
+      onRefreshSchema={() => { if (connection.sessionId) void loadSchema(connection.sessionId); }}
+    />
+  {/if}
+
+  <!-- Keyboard Shortcuts Modal -->
+  <ShortcutsModal
+    open={shortcutsModalOpen}
+    onClose={() => { shortcutsModalOpen = false; }}
+  />
+
+  <!-- Schema Diff & Migration Generator Modal -->
+  {#if connection.sessionId}
+    <SchemaDiff
+      open={schemaDiffOpen}
+      sessionId={connection.sessionId}
+      connectionType={connection.activeConfig?.connection_type ?? 'generic'}
+      onClose={() => { schemaDiffOpen = false; }}
+      onOpenQuery={openQuery}
+    />
+  {/if}
 </div>
 
 <style>
@@ -357,6 +448,35 @@
     letter-spacing: 0.04em;
   }
 
+  .title-bar--production {
+    border-bottom: 2px solid #ef4444;
+    background: linear-gradient(90deg, rgba(239, 68, 68, 0.08) 0%, var(--bg-secondary) 30%);
+  }
+
+  .title-bar__env-badge {
+    font-size: 0.65rem;
+    font-weight: 700;
+    padding: 0.0625rem 0.4rem;
+    border-radius: 4px;
+    letter-spacing: 0.05em;
+  }
+
+  .title-bar__env-badge--production {
+    background: #ef4444;
+    color: #fff;
+  }
+
+  .title-bar__env-badge--staging {
+    background: #f59e0b;
+    color: #000;
+  }
+
+  .title-bar__env-badge--dev,
+  .title-bar__env-badge--local {
+    background: #10b981;
+    color: #fff;
+  }
+
   .title-bar__actions {
     display: flex;
     align-items: center;
@@ -376,6 +496,16 @@
   .title-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
   .title-btn--disconnect { color: #f87171; border-color: rgba(248,113,113,0.3); }
   .title-btn--disconnect:hover { background: rgba(248,113,113,0.08); }
+  .title-btn--palette { display: flex; align-items: center; gap: 0.3rem; }
+  .title-btn--palette kbd {
+    font-size: 0.65rem;
+    padding: 1px 4px;
+    border-radius: 3px;
+    background: var(--bg-secondary, #2a2a3e);
+    border: 1px solid var(--border, #3a3a4e);
+    font-family: inherit;
+    pointer-events: none;
+  }
 
   .workspace__body {
     flex: 1;
@@ -432,5 +562,35 @@
   .tab-pane--active {
     display: flex;
     flex-direction: column;
+  }
+
+  .workspace-reconnecting {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px;
+    background: #eff6ff;
+    color: #1d4ed8;
+    border-bottom: 1px solid #bfdbfe;
+    font-size: 0.8125rem;
+    font-weight: 500;
+  }
+
+  :global([data-theme='dark']) .workspace-reconnecting {
+    background: #172554;
+    color: #93c5fd;
+    border-bottom-color: #1e40af;
+  }
+
+  .reconnect-spinner {
+    display: inline-block;
+    animation: spin 1s linear infinite;
+    font-size: 1rem;
+    line-height: 1;
+  }
+
+  @keyframes spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
   }
 </style>

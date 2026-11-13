@@ -48,6 +48,14 @@ pub trait DatabaseDriver: Send + Sync {
     async fn get_primary_keys(&self, table: &str, schema: Option<&str>)
         -> KanosResult<Vec<String>>;
 
+    async fn list_relations(
+        &self,
+        _table: &str,
+        _schema: Option<&str>,
+    ) -> KanosResult<Vec<TableRelation>> {
+        Ok(vec![])
+    }
+
     // --- Query execution ---
 
     /// Execute one or more SQL statements. Returns one QueryResult per statement.

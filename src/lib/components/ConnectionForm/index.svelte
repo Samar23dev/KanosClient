@@ -45,6 +45,7 @@
       port: dbTypes.find(db => db.id === typeId)?.defaultPort ?? undefined,
       database: '', username: '', password: '', name: '',
       socket_path_enabled: false, read_only_mode: false, trust_server_certificate: false,
+      environment: null,
     };
   }
 
@@ -356,6 +357,18 @@
                     <p id="read-only-help">{selectedType === 'sqlite' ? 'SQLite queries allowed; writes rejected natively.' : 'Query execution disabled for remote drivers.'} Table edits disabled.</p>
                   </div>
                 </div>
+
+                <div class="form-group">
+                  <label for="environment-label">Environment label</label>
+                  <select id="environment-label" bind:value={form.environment}>
+                    <option value={null}>None (default)</option>
+                    <option value="local">Local / Development</option>
+                    <option value="dev">Dev</option>
+                    <option value="staging">Staging</option>
+                    <option value="production">⚠ Production</option>
+                  </select>
+                  <p class="field-hint">Colour-codes the title bar and enables destructive-query guards on Production connections.</p>
+                </div>
               </div>
             </section>
 
@@ -466,6 +479,7 @@
   .path-input { display: flex; gap: 8px; min-width: 0; }
   .path-input input { flex: 1; }
   .field-help, .option-row p { font-size: 0.75rem; line-height: 1.6; color: var(--text-muted); overflow-wrap: anywhere; }
+  .field-hint { font-size: 0.75rem; color: var(--text-muted); margin-top: 4px; line-height: 1.5; }
   .option-row { display: flex; align-items: flex-start; gap: 10px; margin-top: 4px; }
   .option-row + .ssh-section { margin-top: 16px; }
   .option-row label { cursor: pointer; }

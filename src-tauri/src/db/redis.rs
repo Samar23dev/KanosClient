@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use redis::aio::ConnectionManager;
-use redis::{cmd, AsyncCommands, Client as RedisClient};
+use redis::Client as RedisClient;
 use std::time::Instant;
 
 use super::types::*;
@@ -17,6 +17,7 @@ impl RedisDriver {
         Self { config, conn: None }
     }
 
+    #[allow(dead_code)]
     fn get_conn(&mut self) -> KanosResult<&mut ConnectionManager> {
         self.conn
             .as_mut()
@@ -150,7 +151,7 @@ impl DatabaseDriver for RedisDriver {
             .map_err(|e| KanosError::ConnectionFailed(e.to_string()))?;
 
         // PING
-        let pong: String = redis::cmd("PING")
+        let _pong: String = redis::cmd("PING")
             .query_async(&mut conn)
             .await
             .map_err(|e| KanosError::ConnectionFailed(e.to_string()))?;
@@ -450,7 +451,7 @@ impl DatabaseDriver for RedisDriver {
                     };
                     let val_str = match &update.value {
                         serde_json::Value::String(s) => s.clone(),
-                        other => update.value.to_string(),
+                        _ => update.value.to_string(),
                     };
                     let _: () = redis::cmd("SET")
                         .arg(&key_str)

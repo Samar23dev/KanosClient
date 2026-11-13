@@ -16,6 +16,7 @@ use crate::state::AppState;
 enum ExportFormat {
     Csv(u8),
     Json(bool),
+    SqlInsert,
 }
 
 fn csv_delimiter(delimiter: Option<char>) -> Result<u8, String> {
@@ -69,6 +70,25 @@ pub async fn export_to_json(
         sql,
         file_path,
         ExportFormat::Json(pretty),
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn export_to_sql(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    session_id: String,
+    sql: String,
+    file_path: String,
+) -> Result<u64, String> {
+    export_query(
+        app,
+        state,
+        session_id,
+        sql,
+        file_path,
+        ExportFormat::SqlInsert,
     )
     .await
 }
@@ -140,6 +160,7 @@ async fn execute_first(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn export_table(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -242,7 +263,7 @@ impl Serialize for JsonRows<'_> {
 }
 
 fn serialize_result(
-    writer: impl Write,
+    mut writer: impl Write,
     result: &QueryResult,
     format: ExportFormat,
 ) -> Result<(), String> {
@@ -273,6 +294,38 @@ fn serialize_result(
             serde_json::to_writer(writer, &JsonRows(result))
         }
         .map_err(|e| e.to_string()),
+        ExportFormat::SqlInsert => {
+            let table_name = "exported_table";
+            let col_names: Vec<String> = result
+                .fields
+                .iter()
+                .map(|f| format!("\"{}\"", f.name))
+                .collect();
+            let col_header = col_names.join(", ");
+
+            for row in &result.rows {
+                let vals: Vec<String> = row
+                    .iter()
+                    .map(|v| match v {
+                        serde_json::Value::Null => "NULL".to_string(),
+                        serde_json::Value::Bool(b) => if *b { "TRUE" } else { "FALSE" }.to_string(),
+                        serde_json::Value::Number(n) => n.to_string(),
+                        serde_json::Value::String(s) => format!("'{}'", s.replace('\'', "''")),
+                        other => format!("'{}'", other.to_string().replace('\'', "''")),
+                    })
+                    .collect();
+                let line = format!(
+                    "INSERT INTO \"{}\" ({}) VALUES ({});\n",
+                    table_name,
+                    col_header,
+                    vals.join(", ")
+                );
+                writer
+                    .write_all(line.as_bytes())
+                    .map_err(|e| e.to_string())?;
+            }
+            writer.flush().map_err(|e| e.to_string())
+        }
     }
 }
 
