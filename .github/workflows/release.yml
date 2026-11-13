@@ -42,14 +42,21 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04
-            name: Linux (DEB & RPM)
+            name: Linux x86_64 (DEB & RPM)
             bundle: deb,rpm
-            artifact: linux
+            artifact: linux-x64
+            path: |
+              src-tauri/target/release/bundle/deb/*.deb
+              src-tauri/target/release/bundle/rpm/*.rpm
+          - os: ubuntu-24.04-arm
+            name: Linux ARM64 (DEB & RPM)
+            bundle: deb,rpm
+            artifact: linux-arm64
             path: |
               src-tauri/target/release/bundle/deb/*.deb
               src-tauri/target/release/bundle/rpm/*.rpm
           - os: windows-latest
-            name: Windows (MSI & EXE)
+            name: Windows x86_64 (MSI & EXE)
             bundle: msi,nsis
             artifact: windows
             path: |
