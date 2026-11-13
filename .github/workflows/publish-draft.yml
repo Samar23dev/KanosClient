@@ -21,6 +21,7 @@ jobs:
     name: Create draft release from existing artifacts
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@v4
       - name: Download platform installers
         uses: actions/download-artifact@v4
         with:
