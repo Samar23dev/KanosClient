@@ -113,7 +113,13 @@ fn pg_col_to_json(
         }
         "int8" | "oid" => {
             if let Ok(v) = row.try_get::<_, Option<i64>>(idx) {
-                v.map(|n| Value::Number(n.into())).unwrap_or(Value::Null)
+                match v {
+                    Some(i) if !(-9_007_199_254_740_991..=9_007_199_254_740_991).contains(&i) => {
+                        serde_json::json!({ "$kanos_type": "integer", "value": i.to_string() })
+                    }
+                    Some(i) => serde_json::json!(i),
+                    None => Value::Null,
+                }
             } else {
                 Value::Null
             }
@@ -122,6 +128,72 @@ fn pg_col_to_json(
             if let Ok(v) = row.try_get::<_, Option<f64>>(idx) {
                 v.and_then(|n| serde_json::Number::from_f64(n).map(Value::Number))
                     .unwrap_or(Value::Null)
+            } else {
+                Value::Null
+            }
+        }
+        "timestamp" => {
+            if let Ok(Some(dt)) = row.try_get::<_, Option<chrono::NaiveDateTime>>(idx) {
+                Value::String(dt.to_string())
+            } else if let Ok(Some(dt)) =
+                row.try_get::<_, Option<chrono::DateTime<chrono::Utc>>>(idx)
+            {
+                Value::String(dt.to_rfc3339())
+            } else {
+                Value::Null
+            }
+        }
+        "timestamptz" => {
+            if let Ok(Some(dt)) = row.try_get::<_, Option<chrono::DateTime<chrono::Utc>>>(idx) {
+                Value::String(dt.to_rfc3339())
+            } else if let Ok(Some(dt)) = row.try_get::<_, Option<chrono::NaiveDateTime>>(idx) {
+                Value::String(dt.to_string())
+            } else {
+                Value::Null
+            }
+        }
+        "date" => {
+            if let Ok(Some(d)) = row.try_get::<_, Option<chrono::NaiveDate>>(idx) {
+                Value::String(d.to_string())
+            } else {
+                Value::Null
+            }
+        }
+        "time" | "timetz" => {
+            if let Ok(Some(t)) = row.try_get::<_, Option<chrono::NaiveTime>>(idx) {
+                Value::String(t.to_string())
+            } else {
+                Value::Null
+            }
+        }
+        "timestamp" => {
+            if let Ok(Some(dt)) = row.try_get::<_, Option<chrono::NaiveDateTime>>(idx) {
+                Value::String(dt.to_string())
+            } else if let Ok(Some(dt)) = row.try_get::<_, Option<chrono::DateTime<chrono::Utc>>>(idx) {
+                Value::String(dt.to_rfc3339())
+            } else {
+                Value::Null
+            }
+        }
+        "timestamptz" => {
+            if let Ok(Some(dt)) = row.try_get::<_, Option<chrono::DateTime<chrono::Utc>>>(idx) {
+                Value::String(dt.to_rfc3339())
+            } else if let Ok(Some(dt)) = row.try_get::<_, Option<chrono::NaiveDateTime>>(idx) {
+                Value::String(dt.to_string())
+            } else {
+                Value::Null
+            }
+        }
+        "date" => {
+            if let Ok(Some(d)) = row.try_get::<_, Option<chrono::NaiveDate>>(idx) {
+                Value::String(d.to_string())
+            } else {
+                Value::Null
+            }
+        }
+        "time" | "timetz" => {
+            if let Ok(Some(t)) = row.try_get::<_, Option<chrono::NaiveTime>>(idx) {
+                Value::String(t.to_string())
             } else {
                 Value::Null
             }
@@ -135,8 +207,11 @@ fn pg_col_to_json(
         }
         "bytea" => {
             if let Ok(v) = row.try_get::<_, Option<Vec<u8>>>(idx) {
-                v.map(|b| Value::String(b.iter().map(|byte| format!("{:02x}", byte)).collect()))
-                    .unwrap_or(Value::Null)
+                v.map(|b| {
+                    let hex: String = b.iter().map(|byte| format!("{:02x}", byte)).collect();
+                    serde_json::json!({ "$kanos_type": "blob", "hex": hex })
+                })
+                .unwrap_or(Value::Null)
             } else {
                 Value::Null
             }

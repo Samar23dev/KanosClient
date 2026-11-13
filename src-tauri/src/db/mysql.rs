@@ -75,7 +75,13 @@ fn mysql_col_to_json(row: &MySqlRow, idx: usize, type_name: &str) -> serde_json:
         }
         t if t.contains("int") || t.contains("year") => {
             if let Ok(v) = row.try_get::<Option<i64>, _>(idx) {
-                v.map(|n| Value::Number(n.into())).unwrap_or(Value::Null)
+                match v {
+                    Some(i) if !(-9_007_199_254_740_991..=9_007_199_254_740_991).contains(&i) => {
+                        serde_json::json!({ "$kanos_type": "integer", "value": i.to_string() })
+                    }
+                    Some(i) => serde_json::json!(i),
+                    None => Value::Null,
+                }
             } else {
                 Value::Null
             }
@@ -94,7 +100,7 @@ fn mysql_col_to_json(row: &MySqlRow, idx: usize, type_name: &str) -> serde_json:
         }
         t if t.contains("blob") || t.contains("binary") || t.contains("varbinary") => {
             if let Ok(v) = row.try_get::<Option<Vec<u8>>, _>(idx) {
-                v.map(|b| Value::String(hex::encode(b)))
+                v.map(|b| serde_json::json!({ "$kanos_type": "blob", "hex": hex::encode(b) }))
                     .unwrap_or(Value::Null)
             } else {
                 Value::Null
