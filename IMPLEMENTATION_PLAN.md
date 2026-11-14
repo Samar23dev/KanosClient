@@ -427,6 +427,16 @@ bound parameters verified by query-log capture.
     - **Kanos Light (Default)** (`#ffffff` / `#f5f5f7` / `#4f46e5`)
   - Universal CSS custom properties in `src/app.css` synchronized with CodeMirror 6 syntax highlighter in `src/lib/editorTheme.ts`.
   - Accessible via MenuBar flyout, Command Palette (`Ctrl+K` -> "Color Theme: ..."), and persisted in `localStorage`.
+- CI and GitHub Actions Credit Optimization (`.github/workflows/ci.yml`) ✅ COMPLETE.
+  - Everyday pushes to `main` and pull requests run exclusively on fast `ubuntu-24.04` runners (both `frontend` and `rust` jobs), removing `windows-latest` to avoid 2x runner credit burn and queue delays.
+  - Added `paths-ignore: ['**.md', '.gitignore', 'LICENSE']` to prevent documentation-only commits from consuming runner minutes.
+  - Multi-platform packaging across Linux, Windows (x64/ARM64), and macOS is preserved during tagged releases (`v*`) via `.github/workflows/release.yml`.
+- Unified Top Navigation & MenuBar Theme Consistency ✅ COMPLETE.
+  - Unified `.splash-header` and `.title-bar` into a cohesive, persistent 38px `.top-nav` header with identical padding (`0 0.875rem`) and vector SVG database branding across both Home splash and Workspace screens, eliminating layout jumps.
+  - Fixed theme toggle logic in workspace title bar to use `isDarkTheme(theme)`, keeping the icon and aria-label synchronized between Home and Workspace.
+  - Theme-adaptive hover highlights using `var(--bg-selected)` across MenuBar and ContextMenu dropdown items for all 10 light and dark themes.
+  - Added dedicated 14px checkmark gutter (`.dropdown-item__check`) preventing label shifting.
+  - Fixed One Light Pro `--text-muted` contrast to accessible `#6a6c75` (4.6:1 ratio).
 - Auto-update mechanism via Tauri updater plugin.
 
 ---
@@ -437,7 +447,7 @@ bound parameters verified by query-log capture.
   Extend Playwright suite with each new component.
 - **Rust:** `cargo test --locked`; formatting check (`cargo fmt -- --check`) for changed modules;
   Clippy clean (`cargo clippy -- -D warnings`).
-- **CI:** build on Linux, macOS, Windows; cross-platform support ≠ cross-compiling every installer on Linux.
+- **CI:** everyday push runs on `ubuntu-24.04` with `paths-ignore` on markdown/docs to optimize GitHub Actions runner credits; multi-platform installers (Linux, macOS, Windows) build on tagged releases via `release.yml`.
 - **Remote driver gate:** no driver is promoted from "experimental" until it has a container-backed
   integration test suite covering scripts, schema introspection, typed CRUD, rollback, and
   read-only enforcement.
@@ -454,7 +464,7 @@ bound parameters verified by query-log capture.
 |---|---|
 | `npm run check` | 0 errors, 0 warnings |
 | `npm test` | 28 passed |
-| `npm run test:ui` | 4+ E2E browser tests passed |
+| `npm run test:ui` | 12 browser E2E tests passed |
 | `npm run build` | Passed; chunk warning suppressed |
 | `cargo test --locked` | 57 passed |
 | `cargo tauri build --debug --no-bundle` | Linux native executable produced |
@@ -484,6 +494,7 @@ tagged BLOB/large-integer values, platform `app.db`, versioned migrations, SSH s
   - **Column Headers**: Copy Column Name, Copy Column Values as IN statement, Filter by Column, Hide Column, Choose Columns picker, Sort Ascending/Descending.
   - **Sidebar Table/View/Routine Entities**: View Data, View Structure, Export to File…, Copy Name, Copy SELECT Query, SQL: Select Top 100 Rows, SQL: View DDL / Create, Rename Table…, Duplicate Table…, Truncate Table…, Drop Table/View/Routine.
   - **Tab Bar**: Close Tab (Ctrl+W), Close Other Tabs, Close All Tabs, Close Tabs to the Right, Duplicate Tab, Copy Tab Title / Table Name.
+- Unified Top Navigation & Header Bar: Persistent 38px `.top-nav` header with identical padding and SVG database branding across both Home splash and Workspace screens, eliminating layout jumps; synchronized theme toggle logic; high-contrast `var(--bg-selected)` hover styling on dropdown items; dedicated 14px checkmark gutter (`.dropdown-item__check`) preventing label shifting; accessible contrast for One Light Pro (`--text-muted: #6a6c75`).
 - Keyboard shortcuts: Full VS Code / Beekeeper hotkeys (`Ctrl+N`, `Ctrl+W`, `Ctrl+B`, `Ctrl+Tab`, `Ctrl+1..9`, `Ctrl+Shift+P`, `Ctrl+=`, `Ctrl+-`, `Ctrl+0`, `F11`, `F5`, `Ctrl+/`).
 
 ### Upcoming Work — Ordered by Priority
