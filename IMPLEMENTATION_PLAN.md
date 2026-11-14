@@ -397,9 +397,16 @@ bound parameters verified by query-log capture.
   - macOS: Apple disk image `.dmg`.
   - Automated draft release generation with all 5 installer artifacts attached.
 - Multi-Window & Concurrent Multi-Connection Support (`Ctrl+Shift+N`) ✅ COMPLETE.
+  - Tauri v2 capability configuration (`src-tauri/capabilities/default.json`): wildcard window matching (`"windows": ["*"]`) allowing dynamically spawned windows (`window-<timestamp>`) to use events (`event.listen`), dialogs (`dialog:default`, `dialog:allow-message`), and window APIs.
   - Native command `create_new_window` in Rust backend (`commands/connection.rs`) invokes Tauri v2 `WebviewWindowBuilder`.
   - Spawns independent windows running parallel instances, each with its own connection, tabs, and schema tree.
   - Backed by Rust multi-session `AppState.sessions` (`HashMap<String, SessionHandle>`) running parallel queries concurrently.
+- Saved Connection Lifecycle & Deletion on Home Screen ✅ COMPLETE.
+  - Hover delete button (`✕`, `.conn-sidebar__item-delete`) on saved connection items in the sidebar list.
+  - Dedicated `Delete` action button (`btn--danger`) in `.conn-actions` footer when editing an existing saved connection (`form.id`).
+  - Right-click desktop `ContextMenu` on saved connection items with: `Connect`, `Edit Connection`, `Duplicate`, and `Delete Connection` (`danger: true`).
+  - Native/browser confirmation dialog guard before executing deletion.
+  - Cascades atomic removal of query history and open tabs in SQLite `app.db` via `delete_connection` IPC command, automatically resetting active form state if the deleted connection was selected.
 - Beekeeper Studio Menu Bar Expansion ✅ COMPLETE.
   - Full desktop menu bar (`MenuBar/index.svelte`) with flyout submenus and checkmarks matching Beekeeper Studio depth:
     - **File**: New Window (`Ctrl+Shift+N`), New Query (`Ctrl+N`), Close Tab (`Ctrl+W`), Close Other Tabs, Close All Tabs, Quick Search (`Ctrl+K`), Reconnect, Disconnect (`Ctrl+Shift+Q`).
@@ -446,7 +453,7 @@ bound parameters verified by query-log capture.
 | Check | Observed result |
 |---|---|
 | `npm run check` | 0 errors, 0 warnings |
-| `npm test` | 27 passed |
+| `npm test` | 28 passed |
 | `npm run test:ui` | 4+ E2E browser tests passed |
 | `npm run build` | Passed; chunk warning suppressed |
 | `cargo test --locked` | 57 passed |

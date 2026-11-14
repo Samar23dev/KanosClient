@@ -116,7 +116,7 @@ kanoclient/
 │   │   │   ├── history.svelte.ts      # Query history
 │   │   │   └── savedQueries.svelte.ts # Saved query library
 │   │   ├── components/
-│   │   │   ├── ConnectionForm/        # Connection manager + SSH
+│   │   │   ├── ConnectionForm/        # Connection manager + SSH + context menu & deletion
 │   │   │   ├── QueryEditor/           # CodeMirror 6 SQL editor + cancellation
 │   │   │   ├── ResultsTable/          # Virtualised 60fps query result grid
 │   │   │   ├── TableEditor/           # Typed cell CRUD, FilterBar, ColumnFilterModal
@@ -124,7 +124,7 @@ kanoclient/
 │   │   │   │   ├── TableProperties.svelte # Structure, DDL, FK relations, ALTER TABLE
 │   │   │   │   ├── FilterBar.svelte   # Visual pill-based filter builder
 │   │   │   │   └── ColumnFilterModal.svelte # Column visibility picker
-│   │   │   ├── Sidebar/               # Schema tree, saved queries, search
+│   │   │   ├── Sidebar/               # Schema tree, saved queries, search + context menu
 │   │   │   ├── TabBar/                # Reorderable drag-and-drop tabs + context menu
 │   │   │   ├── MenuBar/               # Desktop application top menu bar (File, Edit, View, Database, Help)
 │   │   │   ├── ContextMenu/           # Reusable desktop context menu with bounds clamping
@@ -138,7 +138,8 @@ kanoclient/
 │   │   │   ├── Modal/                 # BaseModal shared primitive
 │   │   │   └── Toast/                 # Notifications
 │   │   ├── editorTheme.ts             # CodeMirror compartment theming
-│   │   ├── themes.ts                  # Multi-theme palette (One Dark Pro, VS Code, Dracula, Nord, GitHub)
+│   │   ├── themes.ts                  # Multi-theme palette (One Dark/Light Pro, VS Code, Dracula, Nord, GitHub)
+│   │   ├── clipboardFormats.ts        # SQL IN clause, Markdown, TSV, CSV, SQL INSERT formatting
 │   │   ├── editorFormatting.ts        # sql-formatter integration
 │   │   ├── tabPersistence.ts          # Save/restore tabs via IPC
 │   │   ├── connectionPolicy.ts        # Capability gating per engine
@@ -147,6 +148,8 @@ kanoclient/
 │   └── main.ts                        # Entry point
 │
 └── src-tauri/                  # Rust backend
+    ├── capabilities/           # Tauri v2 security capabilities (wildcard multi-window)
+    │   └── default.json        # Window capabilities for IPC, events, dialogs
     └── src/
         ├── lib.rs              # Tauri builder + command registration
         ├── state.rs            # AppState (sessions, app.db handle)
@@ -162,7 +165,7 @@ kanoclient/
         │   ├── redis.rs        # ⚠️  Experimental
         │   └── mongodb.rs      # ⚠️  Experimental (JSON command mode)
         └── commands/
-            ├── connection.rs   # connect, disconnect, test_connection
+            ├── connection.rs   # connect, disconnect, test_connection, create_new_window
             ├── query.rs        # execute_query
             ├── data.rs         # select_top, apply_changes, get_primary_keys
             ├── schema.rs       # list_tables, list_columns, list_indexes …
@@ -214,16 +217,24 @@ kanoclient/
    Navigation, disconnect, and tab-close request confirmation when edits are pending.
 7. Export a SELECT result as CSV or JSON using a native save dialog.
 
-### Editor Shortcuts
+### Keyboard Shortcuts
 
 | Shortcut | Action |
 |---|---|
 | `Ctrl/Cmd+Enter` | Run selection or full script |
-| `Ctrl/Cmd+/` | Toggle line comment |
-| `Ctrl/Cmd+Shift+F` | Format SQL |
-| `Ctrl/Cmd+T` | New query tab |
+| `Ctrl/Cmd+T` / `Ctrl/Cmd+N` | New query tab |
 | `Ctrl/Cmd+W` | Close current tab |
+| `Ctrl/Cmd+Shift+N` | Open new window (multi-window concurrent connections) |
+| `Ctrl/Cmd+K` | Open Command Palette |
+| `Ctrl/Cmd+/` | Toggle line comment / Open shortcuts reference |
+| `Ctrl/Cmd+Shift+F` | Format SQL |
+| `Ctrl/Cmd+B` | Toggle sidebar |
 | `Ctrl/Cmd+L` | Focus sidebar search |
+| `F5` | Refresh schema |
+| `Ctrl/Cmd+=` / `Ctrl/Cmd+-` | Zoom In / Zoom Out |
+| `Ctrl/Cmd+0` | Reset Zoom |
+| `F11` | Toggle Full Screen |
+| `Ctrl/Cmd+Shift+Q` | Disconnect active session |
 
 ---
 
@@ -304,7 +315,7 @@ deferred — see [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) Milestone 8.
 | Check | Result |
 |---|---|
 | `npm run check` | **0 errors, 0 warnings** |
-| `npm test` | **27 tests passed** |
+| `npm test` | **28 tests passed** |
 | `npm run test:ui` | **4+ browser E2E tests passed** |
 | `npm run build` | Passed; nonblocking large-chunk warning suppressed (`chunkSizeWarningLimit: 1000`) |
 | `cargo test --locked` | **57 tests passed** |
