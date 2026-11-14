@@ -4,7 +4,7 @@
 to outperform Beekeeper Studio in performance, features, and security. Cargo/Tauri are the
 desktop development and build entry points; Vite builds the webview frontend.
 
-**Status: active development. Version 0.2.1.**
+**Status: active development. Version 0.2.2.**
 SQLite is production-stabilised. PostgreSQL and MySQL are functional for everyday use but lack
 server-side query cancellation and transaction affinity (integration test gates pending).
 SQL Server, Redis, and MongoDB drivers exist but have varying feature completeness — see

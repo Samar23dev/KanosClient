@@ -221,14 +221,14 @@
         { label: 'Documentation (GitHub)', icon: '📖', action: () => window.open('https://github.com/Samar23dev/KanosClient', '_blank') },
         { label: 'Report an Issue…', icon: '🐛', action: () => window.open('https://github.com/Samar23dev/KanosClient/issues', '_blank') },
         { label: 'Check for Updates', icon: '⟳', action: () => {
-          toastRef?.show('info', 'You are running the latest version: KanosClient v0.2.1');
+          toastRef?.show('info', 'You are running the latest version: KanosClient v0.2.2');
         } },
         { label: 'Toggle Developer Tools', icon: '🛠', shortcut: 'F12', action: () => {
           toastRef?.show('info', 'Press F12 or launch with cargo tauri dev to inspect DevTools');
         } },
         { separator: true },
         { label: 'About KanosClient', icon: '🗄', action: () => {
-          toastRef?.show('info', 'KanosClient v0.2.1 — High-performance native database client (Tauri 2 + Svelte 5)');
+          toastRef?.show('info', 'KanosClient v0.2.2 — High-performance native database client (Tauri 2 + Svelte 5)');
         } },
       ],
     },
@@ -302,14 +302,14 @@
         { label: 'Documentation (GitHub)', icon: '📖', action: () => window.open('https://github.com/Samar23dev/KanosClient', '_blank') },
         { label: 'Report an Issue…', icon: '🐛', action: () => window.open('https://github.com/Samar23dev/KanosClient/issues', '_blank') },
         { label: 'Check for Updates', icon: '⟳', action: () => {
-          toastRef?.show('info', 'You are running the latest version: KanosClient v0.2.1');
+          toastRef?.show('info', 'You are running the latest version: KanosClient v0.2.2');
         } },
         { label: 'Toggle Developer Tools', icon: '🛠', shortcut: 'F12', action: () => {
           toastRef?.show('info', 'Press F12 or launch with cargo tauri dev to inspect DevTools');
         } },
         { separator: true },
         { label: 'About KanosClient', icon: '🗄', action: () => {
-          toastRef?.show('info', 'KanosClient v0.2.1 — High-performance native database client (Tauri 2 + Svelte 5)');
+          toastRef?.show('info', 'KanosClient v0.2.2 — High-performance native database client (Tauri 2 + Svelte 5)');
         } },
       ],
     },
