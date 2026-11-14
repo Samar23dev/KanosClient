@@ -160,6 +160,7 @@
                   class="dropdown-item"
                   class:dropdown-item--disabled={item.disabled}
                   class:dropdown-item--focused={focusedItemIndex === idx}
+                  class:dropdown-item--active={activeSubmenuIndex === idx}
                   class:dropdown-item--has-submenu={Boolean(item.submenu?.length)}
                   disabled={item.disabled}
                   onclick={() => executeItem(item)}
@@ -175,13 +176,12 @@
                   aria-haspopup={Boolean(item.submenu?.length)}
                   aria-expanded={activeSubmenuIndex === idx}
                 >
-                  <span class="dropdown-item__icon">
-                    {#if item.checked}
-                      <span class="dropdown-item__check">✓</span>
-                    {:else}
-                      {item.icon ?? ''}
-                    {/if}
+                  <span class="dropdown-item__check">
+                    {#if item.checked}✓{/if}
                   </span>
+                  {#if item.icon}
+                    <span class="dropdown-item__icon">{item.icon}</span>
+                  {/if}
                   <span class="dropdown-item__label">{item.label ?? ''}</span>
                   {#if item.shortcut}
                     <span class="dropdown-item__shortcut">{item.shortcut}</span>
@@ -206,13 +206,12 @@
                           onclick={() => executeItem(subItem)}
                           role="menuitem"
                         >
-                          <span class="dropdown-item__icon">
-                            {#if subItem.checked}
-                              <span class="dropdown-item__check">✓</span>
-                            {:else}
-                              {subItem.icon ?? ''}
-                            {/if}
+                          <span class="dropdown-item__check">
+                            {#if subItem.checked}✓{/if}
                           </span>
+                          {#if subItem.icon}
+                            <span class="dropdown-item__icon">{subItem.icon}</span>
+                          {/if}
                           <span class="dropdown-item__label">{subItem.label ?? ''}</span>
                           {#if subItem.shortcut}
                             <span class="dropdown-item__shortcut">{subItem.shortcut}</span>
@@ -253,12 +252,16 @@
     font-family: inherit;
     color: var(--text-primary);
     cursor: pointer;
-    transition: background 0.08s;
+    transition: background 0.08s, color 0.08s;
   }
 
-  .menu-trigger:hover,
-  .menu-trigger--active {
+  .menu-trigger:hover {
     background: var(--bg-hover);
+  }
+
+  .menu-trigger--active {
+    background: var(--bg-selected);
+    color: var(--accent);
   }
 
   .menu-dropdown {
@@ -266,16 +269,23 @@
     top: calc(100% + 4px);
     left: 0;
     z-index: 9999;
-    min-width: 200px;
+    min-width: 210px;
     max-width: 320px;
     background: var(--bg-primary);
     border: 1px solid var(--border);
     border-radius: 8px;
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.2), 0 2px 6px rgba(0, 0, 0, 0.08);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.22), 0 2px 6px rgba(0, 0, 0, 0.08);
     padding: 4px;
     display: flex;
     flex-direction: column;
     animation: menu-pop 0.08s ease-out;
+  }
+
+  :global([data-theme="light"]) .menu-dropdown,
+  :global([data-theme="kanos-light"]) .menu-dropdown,
+  :global([data-theme="vscode-light"]) .menu-dropdown,
+  :global([data-theme="one-light"]) .menu-dropdown {
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.05);
   }
 
   @keyframes menu-pop {
@@ -295,16 +305,16 @@
     text-transform: uppercase;
     letter-spacing: 0.06em;
     color: var(--text-muted);
-    padding: 6px 12px 3px;
+    padding: 6px 10px 3px;
     user-select: none;
   }
 
   .dropdown-item {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     width: 100%;
-    padding: 5px 10px;
+    padding: 5px 8px;
     background: transparent;
     border: none;
     border-radius: 5px;
@@ -317,8 +327,19 @@
   }
 
   .dropdown-item:hover,
-  .dropdown-item--focused {
-    background: var(--bg-hover);
+  .dropdown-item--focused,
+  .dropdown-item--active {
+    background: var(--bg-selected);
+  }
+
+  .dropdown-item__check {
+    display: inline-block;
+    width: 14px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--accent);
+    text-align: center;
+    flex-shrink: 0;
   }
 
   .dropdown-item__icon {
@@ -326,7 +347,7 @@
     width: 1.1rem;
     text-align: center;
     flex-shrink: 0;
-    opacity: 0.8;
+    opacity: 0.85;
   }
 
   .dropdown-item__label {
@@ -340,7 +361,7 @@
     font-size: 0.72rem;
     color: var(--text-muted);
     font-family: var(--font-mono, monospace);
-    margin-left: 16px;
+    margin-left: 14px;
     flex-shrink: 0;
   }
 
@@ -353,13 +374,8 @@
     position: absolute;
     top: -4px;
     left: calc(100% - 2px);
-    min-width: 180px;
+    min-width: 190px;
     animation: menu-pop 0.08s ease-out;
-  }
-
-  .dropdown-item__check {
-    color: var(--accent);
-    font-weight: 700;
   }
 
   .dropdown-item__arrow {

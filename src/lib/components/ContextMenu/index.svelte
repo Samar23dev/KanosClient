@@ -192,7 +192,7 @@
 
   .menu-item:hover,
   .menu-item--focused {
-    background: var(--bg-hover);
+    background: var(--bg-selected);
   }
 
   .menu-item__icon {

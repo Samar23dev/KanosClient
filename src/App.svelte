@@ -78,7 +78,7 @@
   }
 
   function toggleTheme() {
-    const nextTheme: ThemeId = isDarkTheme(theme) ? 'vscode-light' : 'one-dark';
+    const nextTheme: ThemeId = isDarkTheme(theme) ? 'light' : 'dark';
     selectTheme(nextTheme);
   }
 
@@ -178,7 +178,7 @@
             ...DARK_THEMES.map((t) => ({
               label: t.name,
               icon: '🌙',
-              checked: theme === t.id,
+              checked: theme === t.id || (t.id === 'kanos-dark' && theme === 'dark'),
               action: () => selectTheme(t.id),
             })),
             { separator: true },
@@ -186,7 +186,7 @@
             ...LIGHT_THEMES.map((t) => ({
               label: t.name,
               icon: '☀',
-              checked: theme === t.id,
+              checked: theme === t.id || (t.id === 'kanos-light' && theme === 'light'),
               action: () => selectTheme(t.id),
             })),
           ],
@@ -278,7 +278,7 @@
             ...DARK_THEMES.map((t) => ({
               label: t.name,
               icon: '🌙',
-              checked: theme === t.id,
+              checked: theme === t.id || (t.id === 'kanos-dark' && theme === 'dark'),
               action: () => selectTheme(t.id),
             })),
             { separator: true },
@@ -286,7 +286,7 @@
             ...LIGHT_THEMES.map((t) => ({
               label: t.name,
               icon: '☀',
-              checked: theme === t.id,
+              checked: theme === t.id || (t.id === 'kanos-light' && theme === 'light'),
               action: () => selectTheme(t.id),
             })),
           ],
@@ -561,10 +561,10 @@
 <div class="kanos-app">
   {#if !connection.sessionId}
     <!-- Connection screen -->
-    <div class="splash-header">
-      <div class="splash-header__left">
-        <span class="splash-logo">
-          <svg width="19" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+    <div class="splash-header top-nav top-nav--splash">
+      <div class="top-nav__left">
+        <span class="app-logo">
+          <svg width="17" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
             <ellipse cx="12" cy="5" rx="8" ry="3" />
             <path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" />
           </svg>
@@ -572,11 +572,11 @@
         </span>
         <MenuBar menus={homeMenuCategories} />
       </div>
-      <div class="splash-header__actions">
+      <div class="top-nav__actions">
         <button class="title-btn" onclick={() => { shortcutsModalOpen = true; }} title="Keyboard shortcuts (Ctrl+/)" aria-label="Keyboard shortcuts">
           ⌨
         </button>
-        <button class="theme-toggle" onclick={toggleTheme} aria-label={isDarkTheme(theme) ? 'Switch to light theme' : 'Switch to dark theme'} title={isDarkTheme(theme) ? 'Switch to light theme' : 'Switch to dark theme'}>
+        <button class="title-btn" onclick={toggleTheme} aria-label={isDarkTheme(theme) ? 'Switch to light theme' : 'Switch to dark theme'} title={isDarkTheme(theme) ? 'Switch to light theme' : 'Switch to dark theme'}>
           {isDarkTheme(theme) ? '☀' : '🌙'}
         </button>
       </div>
@@ -591,22 +591,30 @@
     <!-- Workspace layout -->
     <div class="workspace">
       <!-- Title bar -->
-      <div class="title-bar" class:title-bar--production={connection.activeConfig?.environment === 'production'}>
-        <span class="title-bar__logo">🗄 KanosClient</span>
-        <MenuBar menus={menuCategories} />
-        <span class="title-bar__sep">|</span>
-        <span class="title-bar__conn">
-          {connection.activeConfig?.name ?? connection.activeConfig?.host ?? 'Connected'}
-        </span>
-        <span class="title-bar__badge">
-          {connection.activeConfig?.connection_type ?? ''}
-        </span>
-        {#if connection.activeConfig?.environment}
-          <span class="title-bar__env-badge title-bar__env-badge--{connection.activeConfig.environment}">
-            {#if connection.activeConfig.environment === 'production'}⚠ {/if}{connection.activeConfig.environment.toUpperCase()}
+      <div class="title-bar top-nav top-nav--workspace" class:title-bar--production={connection.activeConfig?.environment === 'production'}>
+        <div class="top-nav__left">
+          <span class="app-logo">
+            <svg width="17" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <ellipse cx="12" cy="5" rx="8" ry="3" />
+              <path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" />
+            </svg>
+            KanosClient
           </span>
-        {/if}
-        <div class="title-bar__actions">
+          <MenuBar menus={menuCategories} />
+          <span class="title-bar__sep">|</span>
+          <span class="title-bar__conn">
+            {connection.activeConfig?.name ?? connection.activeConfig?.host ?? 'Connected'}
+          </span>
+          <span class="title-bar__badge">
+            {connection.activeConfig?.connection_type ?? ''}
+          </span>
+          {#if connection.activeConfig?.environment}
+            <span class="title-bar__env-badge title-bar__env-badge--{connection.activeConfig.environment}">
+              {#if connection.activeConfig.environment === 'production'}⚠ {/if}{connection.activeConfig.environment.toUpperCase()}
+            </span>
+          {/if}
+        </div>
+        <div class="top-nav__actions">
           <button class="title-btn" onclick={toggleSidebar} title="Toggle sidebar (Ctrl+B)" aria-label="Toggle sidebar">
             ▥
           </button>
@@ -619,8 +627,8 @@
           <button class="title-btn" onclick={() => { schemaDiffOpen = true; }} title="Schema Diff & Migration Generator" aria-label="Schema diff">
             Δ Diff
           </button>
-          <button class="title-btn" onclick={toggleTheme} aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}>
-            {theme === 'dark' ? '☀' : '🌙'}
+          <button class="title-btn" onclick={toggleTheme} aria-label={isDarkTheme(theme) ? 'Switch to light theme' : 'Switch to dark theme'} title={isDarkTheme(theme) ? 'Switch to light theme' : 'Switch to dark theme'}>
+            {isDarkTheme(theme) ? '☀' : '🌙'}
           </button>
           <button class="title-btn title-btn--reconnect" onclick={handleReconnect} disabled={connection.isReconnecting || leaving || tabState.tabs.some(t => t.isBusy)} title="Reconnect to database" aria-label="Reconnect">
             {connection.isReconnecting ? `↻ Retry (${connection.reconnectAttempt}/3)` : '↺ Reconnect'}
@@ -785,37 +793,49 @@
     color: var(--text-primary);
   }
 
-  /* --- Connection / Splash screen --- */
-  .splash-header {
+  /* --- Unified Top Navigation / Title Bar --- */
+  .top-nav {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    flex-shrink: 0;
-    min-height: 44px;
-    padding: 0.35rem 1.25rem;
+    height: 38px;
+    min-height: 38px;
+    padding: 0 0.875rem;
     background: var(--bg-secondary);
     border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    user-select: none;
+    z-index: 100;
   }
 
-  .splash-header__left {
+  .top-nav__left {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 12px;
+    min-width: 0;
   }
 
-  .splash-header__actions {
+  .top-nav__actions {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 0.5rem;
+    margin-left: auto;
+    flex-shrink: 0;
   }
 
-  .splash-logo {
+  .app-logo {
     display: inline-flex;
     align-items: center;
-    gap: 10px;
-    font-size: 1.125rem;
+    gap: 8px;
+    font-size: 0.9375rem;
     font-weight: 700;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.01em;
+    color: var(--text-primary);
+    flex-shrink: 0;
+  }
+
+  .splash-header {
+    height: 38px;
   }
 
   .splash-content {
@@ -824,17 +844,6 @@
     min-width: 0;
     overflow: hidden;
   }
-
-  .theme-toggle {
-    background: none;
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    padding: 0.25rem 0.625rem;
-    color: var(--text-muted);
-    cursor: pointer;
-    font-size: 0.875rem;
-  }
-  .theme-toggle:hover { color: var(--text-primary); }
 
   /* --- Workspace --- */
   .workspace {
@@ -845,24 +854,17 @@
   }
 
   .title-bar {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0 0.875rem;
     height: 38px;
-    background: var(--bg-secondary);
-    border-bottom: 1px solid var(--border);
-    flex-shrink: 0;
   }
 
-  .title-bar__logo { font-weight: 700; font-size: 0.9375rem; }
   .title-bar__sep  { color: var(--border); }
-  .title-bar__conn { font-size: 0.875rem; color: var(--text-primary); }
+  .title-bar__conn { font-size: 0.875rem; color: var(--text-primary); white-space: nowrap; }
   .title-bar__badge {
     font-size: 0.6875rem;
-    background: rgba(99,102,241,0.15);
+    background: var(--bg-selected);
     color: var(--accent);
-    border: 1px solid rgba(99,102,241,0.3);
+    border: 1px solid var(--accent);
+    opacity: 0.9;
     padding: 0.0625rem 0.375rem;
     border-radius: 10px;
     text-transform: uppercase;
@@ -898,13 +900,6 @@
     color: #fff;
   }
 
-  .title-bar__actions {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin-left: auto;
-  }
-
   .title-btn {
     background: none;
     border: 1px solid var(--border);
@@ -913,17 +908,26 @@
     color: var(--text-muted);
     cursor: pointer;
     font-size: 0.8125rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    transition: background 0.08s, color 0.08s, border-color 0.08s;
   }
-  .title-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+  .title-btn:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+    border-color: var(--accent);
+  }
   .title-btn--disconnect { color: #f87171; border-color: rgba(248,113,113,0.3); }
-  .title-btn--disconnect:hover { background: rgba(248,113,113,0.08); }
+  .title-btn--disconnect:hover { background: rgba(248,113,113,0.08); border-color: #f87171; }
   .title-btn--palette { display: flex; align-items: center; gap: 0.3rem; }
   .title-btn--palette kbd {
     font-size: 0.65rem;
     padding: 1px 4px;
     border-radius: 3px;
-    background: var(--bg-secondary, #2a2a3e);
-    border: 1px solid var(--border, #3a3a4e);
+    background: var(--bg-primary);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
     font-family: inherit;
     pointer-events: none;
   }
@@ -990,17 +994,11 @@
     align-items: center;
     gap: 8px;
     padding: 6px 14px;
-    background: #eff6ff;
-    color: #1d4ed8;
-    border-bottom: 1px solid #bfdbfe;
+    background: var(--bg-selected);
+    color: var(--accent);
+    border-bottom: 1px solid var(--border);
     font-size: 0.8125rem;
     font-weight: 500;
-  }
-
-  :global([data-theme='dark']) .workspace-reconnecting {
-    background: #172554;
-    color: #93c5fd;
-    border-bottom-color: #1e40af;
   }
 
   .reconnect-spinner {

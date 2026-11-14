@@ -66,6 +66,7 @@
 }
 
 /* Kanos Dark theme */
+[data-theme="dark"],
 [data-theme="kanos-dark"] {
   color-scheme: dark;
   --bg-primary:     #1a1b23;
@@ -135,7 +136,7 @@
   --bg-row-even:    rgba(0, 0, 0, 0.02);
 
   --text-primary:   #383a42;
-  --text-muted:     #a0a1a7;
+  --text-muted:     #6a6c75;
 
   --border:         #d0d0d0;
   --border-subtle:  rgba(0, 0, 0, 0.04);

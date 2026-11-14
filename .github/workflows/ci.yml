@@ -4,7 +4,15 @@ on:
   push:
     branches:
       - '**'
+    paths-ignore:
+      - '**.md'
+      - '.gitignore'
+      - 'LICENSE'
   pull_request:
+    paths-ignore:
+      - '**.md'
+      - '.gitignore'
+      - 'LICENSE'
   workflow_call:
     inputs:
       ref:
@@ -17,7 +25,7 @@ on:
         required: false
         default: true
       run_rust:
-        description: Run Rust tests on Linux, Windows, and macOS
+        description: Run Rust tests on Ubuntu
         type: boolean
         required: false
         default: true
@@ -29,7 +37,7 @@ on:
         required: false
         default: true
       run_rust:
-        description: Run Rust tests on Linux, Windows, and macOS
+        description: Run Rust tests on Ubuntu
         type: boolean
         required: false
         default: true
@@ -64,22 +72,15 @@ jobs:
       - run: npm run build
 
   rust:
-    name: Rust tests (${{ matrix.os }})
+    name: Rust tests (Ubuntu)
     if: inputs.run_rust || github.event_name == 'push' || github.event_name == 'pull_request'
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os:
-          - ubuntu-24.04
-          - windows-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref || github.sha }}
       - uses: dtolnay/rust-toolchain@stable
       - name: Install Linux desktop dependencies
-        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev patchelf
@@ -87,7 +88,6 @@ jobs:
         with:
           workspaces: src-tauri
       - name: Rust formatting
-        if: runner.os == 'Linux'
         working-directory: src-tauri
         run: cargo fmt --all -- --check
       - name: Rust regression tests

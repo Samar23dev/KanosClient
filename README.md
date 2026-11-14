@@ -260,9 +260,10 @@ kanoclient/
 
 ## CI and Release Workflow
 
-`.github/workflows/ci.yml` runs frontend checks/tests once and Rust tests on Linux, Windows,
-and macOS for branch pushes and pull requests. Manual dispatch can target frontend or Rust
-independently; normal pushes always run both.
+`.github/workflows/ci.yml` runs frontend checks/tests and Rust tests on Ubuntu runners
+for branch pushes and pull requests (optimized to minimize GitHub Actions credit consumption).
+Manual dispatch can target frontend or Rust independently. Multi-platform installers (Linux,
+Windows, macOS) are built during tagged releases via `.github/workflows/release.yml`.
 
 `.github/workflows/release.yml` builds installers for `v*` tags and creates a draft GitHub
 Release. Push a version tag after bumping `package.json` and `Cargo.toml`:

@@ -1,4 +1,6 @@
 export type ThemeId =
+  | 'light'
+  | 'dark'
   | 'one-dark'
   | 'one-light'
   | 'vscode-dark'
@@ -100,6 +102,8 @@ export const AVAILABLE_THEMES: ThemeDefinition[] = [
 ];
 
 export function isDarkTheme(themeId: string): boolean {
+  if (themeId === 'dark' || themeId === 'kanos-dark') return true;
+  if (themeId === 'light' || themeId === 'kanos-light') return false;
   const found = AVAILABLE_THEMES.find((t) => t.id === themeId);
   if (found) return found.category === 'dark';
   return (
@@ -112,12 +116,12 @@ export function isDarkTheme(themeId: string): boolean {
 
 export function getSavedTheme(): ThemeId {
   const saved = localStorage.getItem('kanos-theme');
-  if (saved === 'dark') return 'kanos-dark';
-  if (saved === 'light') return 'kanos-light';
-  if (saved && AVAILABLE_THEMES.some((t) => t.id === saved)) {
+  if (saved === 'dark') return 'dark';
+  if (saved === 'light') return 'light';
+  if (saved && (AVAILABLE_THEMES.some((t) => t.id === saved) || saved === 'light' || saved === 'dark')) {
     return saved as ThemeId;
   }
-  return 'kanos-dark';
+  return 'light';
 }
 
 export function saveTheme(themeId: ThemeId): void {
