@@ -1,9 +1,19 @@
 <script lang="ts">
-  import { connect, connection, testConnection, saveConnection, loadSavedConnections, type ConnectionConfig, type SavedConnection } from '$lib/stores/connection.svelte.ts';
+  import {
+    connect,
+    connection,
+    testConnection,
+    saveConnection,
+    deleteSavedConnection,
+    loadSavedConnections,
+    type ConnectionConfig,
+    type SavedConnection,
+  } from '$lib/stores/connection.svelte.ts';
   import { onMount } from 'svelte';
   import { isTauri } from '@tauri-apps/api/core';
   import { hasConnectionUrl } from '$lib/connectionPolicy';
-  import { open } from '@tauri-apps/plugin-dialog';
+  import { open, confirm } from '@tauri-apps/plugin-dialog';
+  import ContextMenu, { type ContextMenuItem } from '../ContextMenu/index.svelte';
 
   interface Props {
     onConnected: (sessionId: string) => void | Promise<void>;
@@ -180,6 +190,88 @@
     } catch { return { icon: 'DB', label: 'Unavailable', endpoint: 'Invalid saved configuration' }; }
   }
 
+  let contextMenu = $state<{ x: number; y: number; item: SavedConnection } | null>(null);
+
+  async function handleDelete(saved: SavedConnection) {
+    if (busy) return;
+    const name = saved.name || 'Untitled connection';
+    let confirmed = false;
+    try {
+      if (nativeRuntime) {
+        confirmed = await confirm(
+          `Are you sure you want to delete connection "${name}"?\nAll associated tabs and history will also be removed.`,
+          { title: 'Delete Connection', kind: 'warning' }
+        );
+      } else {
+        confirmed = typeof window !== 'undefined' ? window.confirm(`Delete connection "${name}"?`) : false;
+      }
+    } catch {
+      confirmed = typeof window !== 'undefined' ? window.confirm(`Delete connection "${name}"?`) : false;
+    }
+
+    if (!confirmed) return;
+
+    try {
+      await deleteSavedConnection(saved.id);
+      toast?.show('success', `Deleted connection "${name}"`);
+      if (form.id === saved.id) {
+        newConnection();
+      }
+    } catch (e) {
+      formError = `Failed to delete connection: ${String(e)}`;
+      toast?.show('error', `Failed to delete connection: ${String(e)}`);
+    }
+  }
+
+  function handleDuplicate(saved: SavedConnection) {
+    handleLoadConnection(saved);
+    form.id = undefined;
+    form.name = `${saved.name || 'Untitled'} (copy)`;
+    toast?.show('info', `Duplicated "${saved.name || 'connection'}" as draft`);
+  }
+
+  function handleItemContextMenu(e: MouseEvent, saved: SavedConnection) {
+    e.preventDefault();
+    e.stopPropagation();
+    contextMenu = { x: e.clientX, y: e.clientY, item: saved };
+  }
+
+  function getConnectionContextMenuItems(saved: SavedConnection): ContextMenuItem[] {
+    return [
+      {
+        label: 'Connect',
+        icon: '⚡',
+        action: () => {
+          handleLoadConnection(saved);
+          void handleConnect();
+        },
+      },
+      {
+        label: 'Edit Connection',
+        icon: '✎',
+        action: () => {
+          handleLoadConnection(saved);
+        },
+      },
+      {
+        label: 'Duplicate',
+        icon: '⇄',
+        action: () => {
+          handleDuplicate(saved);
+        },
+      },
+      { separator: true },
+      {
+        label: 'Delete Connection',
+        icon: '🗑',
+        danger: true,
+        action: () => {
+          void handleDelete(saved);
+        },
+      },
+    ];
+  }
+
   onMount(() => {
     if (nativeRuntime) loadSavedConnections().catch(e => { formError = String(e); });
   });
@@ -195,14 +287,35 @@
     </div>
     <div class="conn-sidebar__list">
       {#each filteredConnections as item (item.saved.id)}
-        <button type="button" class="conn-sidebar__item" class:conn-sidebar__item--active={form.id === item.saved.id}
-          aria-current={form.id === item.saved.id ? 'true' : undefined} disabled={busy} onclick={() => handleLoadConnection(item.saved)}>
+        <div
+          class="conn-sidebar__item"
+          class:conn-sidebar__item--active={form.id === item.saved.id}
+          aria-current={form.id === item.saved.id ? 'true' : undefined}
+          onclick={() => handleLoadConnection(item.saved)}
+          oncontextmenu={(e) => handleItemContextMenu(e, item.saved)}
+          role="button"
+          tabindex="0"
+          onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleLoadConnection(item.saved); } }}
+        >
           <span class="db-monogram" aria-hidden="true">{item.icon}</span>
           <span class="conn-sidebar__item-copy">
             <span class="conn-sidebar__item-name">{item.saved.name || 'Untitled connection'}</span>
             <span class="conn-sidebar__item-detail">{item.label} · {item.endpoint}</span>
           </span>
-        </button>
+          <button
+            type="button"
+            class="conn-sidebar__item-delete"
+            title="Delete connection"
+            aria-label="Delete {item.saved.name || 'connection'}"
+            onclick={(e) => {
+              e.stopPropagation();
+              void handleDelete(item.saved);
+            }}
+            disabled={busy}
+          >
+            ✕
+          </button>
+        </div>
       {:else}
         <div class="sidebar-empty">
           <p>{search.trim() ? 'No matching connections' : 'No saved connections yet'}</p>
@@ -407,6 +520,19 @@
         </div>
         <div class="conn-actions">
           <span class="action-hint">{busy ? 'Please wait for the current operation…' : hasConnectionUrl(form) ? 'Session-only connection' : 'Passwords are never saved'}</span>
+          {#if form.id}
+            <button
+              type="button"
+              class="btn btn--danger"
+              onclick={() => {
+                const cur = connection.savedConnections.find(s => s.id === form.id);
+                if (cur) void handleDelete(cur);
+              }}
+              disabled={!nativeRuntime || busy}
+            >
+              Delete
+            </button>
+          {/if}
           <button type="button" class="btn btn--secondary" onclick={handleTest} disabled={!nativeRuntime || busy}>{isTesting ? 'Testing…' : 'Test connection'}</button>
           <button type="button" class="btn btn--secondary" onclick={handleSave} disabled={!nativeRuntime || busy || hasConnectionUrl(form)}>{isSaving ? 'Saving…' : 'Save'}</button>
           <button type="submit" class="btn btn--primary" disabled={!nativeRuntime || busy}>{isOpening ? 'Connecting…' : 'Connect'}</button>
@@ -415,6 +541,15 @@
     </footer>
   </form>
 </div>
+
+{#if contextMenu}
+  <ContextMenu
+    items={getConnectionContextMenuItems(contextMenu.item)}
+    x={contextMenu.x}
+    y={contextMenu.y}
+    onClose={() => { contextMenu = null; }}
+  />
+{/if}
 
 <style>
   .connection-page, .connection-page * { box-sizing: border-box; }
@@ -432,10 +567,14 @@
   .count { font-size: 0.75rem; font-weight: 500; color: var(--text-muted); background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 5px; padding: 1px 6px; }
   .conn-sidebar__new { width: 100%; }
   .conn-sidebar__list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 12px; }
-  .conn-sidebar__item { width: 100%; display: flex; gap: 10px; align-items: center; padding: 12px 8px; margin-bottom: 4px; text-align: left; border: 1px solid transparent; border-radius: 7px; color: var(--text-primary); background: transparent; }
-  .conn-sidebar__item:not(:disabled):hover { background: var(--bg-hover); }
+  .conn-sidebar__item { position: relative; width: 100%; display: flex; gap: 10px; align-items: center; padding: 10px 8px; margin-bottom: 4px; text-align: left; border: 1px solid transparent; border-radius: 7px; color: var(--text-primary); background: transparent; cursor: pointer; }
+  .conn-sidebar__item:hover { background: var(--bg-hover); }
   .conn-sidebar__item--active { border-color: var(--accent); background: var(--bg-hover); }
-  .conn-sidebar__item-copy { min-width: 0; display: grid; gap: 4px; }
+  .conn-sidebar__item-copy { flex: 1; min-width: 0; display: grid; gap: 4px; }
+  .conn-sidebar__item-delete { display: none; align-items: center; justify-content: center; width: 22px; height: 22px; border: none; border-radius: 4px; background: transparent; color: var(--text-muted); font-size: 0.75rem; cursor: pointer; flex-shrink: 0; transition: all 0.1s ease; }
+  .conn-sidebar__item:hover .conn-sidebar__item-delete,
+  .conn-sidebar__item:focus-within .conn-sidebar__item-delete { display: flex; }
+  .conn-sidebar__item-delete:hover { background: rgba(239, 68, 68, 0.18); color: #ef4444; }
   .conn-sidebar__item-name { font-size: 0.8125rem; font-weight: 600; overflow-wrap: anywhere; }
   .conn-sidebar__item-detail { font-size: 0.6875rem; line-height: 1.5; color: var(--text-muted); overflow-wrap: anywhere; }
   .sidebar-empty { padding: 16px 8px; font-size: 0.8125rem; line-height: 1.6; }
@@ -508,6 +647,8 @@
   .btn:not(:disabled):hover { filter: brightness(0.95); }
   .btn--primary { background: var(--accent); color: #fff; }
   .btn--secondary { background: var(--bg-secondary); color: var(--text-primary); border-color: var(--border); }
+  .btn--danger { background: transparent; color: #ef4444; border-color: rgba(239, 68, 68, 0.4); }
+  .btn--danger:hover:not(:disabled) { background: rgba(239, 68, 68, 0.12); border-color: #ef4444; color: #ef4444; }
   @media (max-width: 1199px) {
     .configuration-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; }
     .context-panel { border-top: 1px solid var(--border); padding-top: 20px; }
