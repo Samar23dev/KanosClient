@@ -396,6 +396,13 @@ bound parameters verified by query-log capture.
   - Windows: WiX `.msi` + NSIS `.exe` setup installer.
   - macOS: Apple disk image `.dmg`.
   - Automated draft release generation with all 5 installer artifacts attached.
+  - Extracted multiline release notes to modular [`.github/release-template.md`](.github/release-template.md) with `sed` tag injection, eliminating YAML heredoc block-scalar parsing failures.
+  - Configured `retention-days: 1` on intermediate artifact uploads to minimize GitHub Actions storage costs on private repositories.
+- Automated Headless Media & Visual Documentation Pipeline (`scripts/capture-media.mjs`) ✅ COMPLETE.
+  - High-resolution (Retina 2x scale) automated capture script using Playwright and Vite headless server with realistic relational schemas.
+  - Captures high-contrast Light and Dark mode states for ERD Visualizer, Inline Table Editor, CodeMirror 6 SQL Editor, Command Palette, and Shortcuts Modal.
+  - Generates lightweight, smooth animated walkthrough GIFs (`demo.gif`, ~392 KB) using Python PIL adaptive quantization without external ffmpeg dependencies.
+  - Fully integrated into `README.md` showcasing punchy Light Mode aesthetics and multi-engine capabilities.
 - Multi-Window & Concurrent Multi-Connection Support (`Ctrl+Shift+N`) ✅ COMPLETE.
   - Tauri v2 capability configuration (`src-tauri/capabilities/default.json`): wildcard window matching (`"windows": ["*"]`) allowing dynamically spawned windows (`window-<timestamp>`) to use events (`event.listen`), dialogs (`dialog:default`, `dialog:allow-message`), and window APIs.
   - Native command `create_new_window` in Rust backend (`commands/connection.rs`) invokes Tauri v2 `WebviewWindowBuilder`.
@@ -458,7 +465,7 @@ bound parameters verified by query-log capture.
 
 ## Completed Work Summary
 
-### Milestones 1–6 and 9 (fully complete), 7 (70%), 10 (80%)
+### Milestones 1–6 and 9 (fully complete), 7 (70%), 10 (90%)
 
 | Check | Observed result |
 |---|---|
@@ -470,7 +477,7 @@ bound parameters verified by query-log capture.
 | `cargo tauri build --debug --no-bundle` | Linux native executable produced |
 | Debian packaging | `.deb` produced locally |
 | `npm audit --omit=dev` | No reported vulnerabilities |
-| GitHub Actions `v0.2.1` | CI passed on Linux x64/ARM64, Windows x64/ARM64, macOS Apple Silicon; draft release with `.deb`, `.rpm`, `.msi`, `.exe`, `.dmg` |
+| GitHub Actions `v0.2.3` | Multi-platform packaging workflow validated; `.github/release-template.md` architecture and 1-day artifact retention active |
 | User desktop smoke test | Startup and SQLite use confirmed |
 
 **Frontend delivered:** alias/config fixes, shared Svelte 5 rune state, native close guard,
@@ -502,6 +509,10 @@ tagged BLOB/large-integer values, platform `app.db`, versioned migrations, SSH s
   - Zed/Cargo editor gesture architecture: title bar uses programmatic `onmousedown` click count tracking (`e.detail === 2` for toggle maximize and `e.detail === 1` for `startDragging()`), avoiding the OS window manager event loop swallowing bug common to static `data-tauri-drag-region` attributes.
   - Interactive element boundary protection (`button`, `input`, `.app-menubar`, `.window-controls`, `.title-btn`) prevents accidental window drags or maximize triggers during standard UI clicks.
 - Keyboard shortcuts: Full VS Code / Beekeeper hotkeys (`Ctrl+N`, `Ctrl+W`, `Ctrl+B`, `Ctrl+Tab`, `Ctrl+1..9`, `Ctrl+Shift+P`, `Ctrl+=`, `Ctrl+-`, `Ctrl+0`, `F11`, `F5`, `Ctrl+/`).
+- Visual Documentation & Media Asset Suite:
+  - Punchy Light Mode interactive animated walkthrough GIF (`docs/screenshots/demo.gif`) showcasing instant connection, CodeMirror 6 query execution, ERD diagram, table editor, and command palette.
+  - High-resolution ERD Visualizer and Inline Table Editor screenshots (`docs/screenshots/erd-visualizer-light.png`, `table-editor-light.png`).
+  - Standalone reproducible headless capture pipeline (`scripts/capture-media.mjs`) via Playwright and Vite.
 
 ### Upcoming Work — Ordered by Priority
 

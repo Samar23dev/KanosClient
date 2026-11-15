@@ -12,6 +12,38 @@ SQL Server, Redis, and MongoDB drivers exist but have varying feature completene
 
 ---
 
+## ⚡ Preview & Showcase
+
+<div align="center">
+  <img src="docs/screenshots/demo.gif" alt="KanosClient Interactive Walkthrough Demo" width="92%" style="border-radius: 8px; box-shadow: 0 4px 24px rgba(0,0,0,0.18);" />
+  <p><em>Lightning-fast native workflow: instant connection, SQL execution, interactive ERD visualizer, live table editor, command palette, and smooth theme switching</em></p>
+</div>
+
+<br/>
+
+### ☍ Interactive ERD Visualizer & Inline Table Editor
+
+| Interactive Entity Relationship Diagram (ERD) | Inline Data Grid & Live Editing |
+|:---:|:---:|
+| <img src="docs/screenshots/erd-visualizer-light.png" alt="Interactive ERD Visualizer (Light Mode)" width="100%" /> | <img src="docs/screenshots/table-editor-light.png" alt="Inline Table Editing and Data Grid (Light Mode)" width="100%" /> |
+| *Visual schema mapping with SVG foreign-key connector curves and zoom/pan* | *Live inline cell editing, pagination, type badges, and instant mutation preview* |
+
+### ⚡ Modern SQL Workspace (Light & Dark)
+
+| Light Theme Workspace (Daytime Clarity) | Dark Theme Workspace (Night & Low-Light) |
+|:---:|:---:|
+| <img src="docs/screenshots/workspace-query-light.png" alt="SQL Query Workspace Light" width="100%" /> | <img src="docs/screenshots/workspace-query-dark.png" alt="SQL Query Workspace Dark" width="100%" /> |
+| *Crisp High-Contrast Mode for Focused Daytime Productivity* | *CodeMirror 6 SQL Editor with Tabular Results Grid (Dark)* |
+
+### 🎯 Developer Productivity & Unified Connection Hub
+
+| Multi-Engine Connection Hub | Command Palette (`Ctrl+K`) |
+|:---:|:---:|
+| <img src="docs/screenshots/connection-light.png" alt="Connection Hub (Light Mode)" width="100%" /> | <img src="docs/screenshots/command-palette-light.png" alt="Fast Command Palette (Light Mode)" width="100%" /> |
+| *Frameless custom title bar, saved profiles, and multi-engine driver support* | *Keyboard-first fuzzy search across tables, commands, and themes* |
+
+---
+
 ## Why KanosClient over Beekeeper Studio
 
 | Metric | Beekeeper Studio | KanosClient |
@@ -348,7 +380,7 @@ deferred — see [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) Milestone 8.
 | Cargo/Tauri debug build | Linux native executable produced |
 | Debian packaging | `.deb` produced locally |
 | `npm audit --omit=dev` | No reported vulnerabilities |
-| GitHub Actions `v0.2.1` | CI passed on Linux x64/ARM64, Windows x64/ARM64, macOS Apple Silicon; draft release with `.deb`, `.rpm`, `.msi`, `.exe`, `.dmg` |
+| GitHub Actions `v0.2.3` | Multi-platform packaging workflow validated; `.github/release-template.md` architecture and 1-day artifact retention active |
 | User desktop smoke test | Startup and SQLite use confirmed |
 
 Native interactive dialogs and full desktop acceptance remain unverified in CI. The terminal
