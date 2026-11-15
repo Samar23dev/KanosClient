@@ -1,9 +1,11 @@
 name: KanosClient CI
 
 on:
+  # Push runs only on main; pull requests cover every other branch.
+  # This stops PR branches from running twice.
   push:
     branches:
-      - '**'
+      - main
     paths-ignore:
       - '**.md'
       - '.gitignore'
@@ -54,6 +56,7 @@ jobs:
     name: Frontend checks
     if: inputs.run_frontend || github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -65,6 +68,12 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - name: Install browser for layout regressions
         run: npx playwright-core install --with-deps chromium
       - name: Home screen browser regressions
@@ -75,11 +84,14 @@ jobs:
     name: Rust tests (Ubuntu)
     if: inputs.run_rust || github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref || github.sha }}
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
       - name: Install Linux desktop dependencies
         run: |
           sudo apt-get update
@@ -90,6 +102,11 @@ jobs:
       - name: Rust formatting
         working-directory: src-tauri
         run: cargo fmt --all -- --check
+      # Non-blocking for now. Remove continue-on-error once warnings are fixed.
+      - name: Clippy
+        working-directory: src-tauri
+        continue-on-error: true
+        run: cargo clippy --locked --all-targets -- -D warnings
       - name: Rust regression tests
         working-directory: src-tauri
         run: cargo test --locked
