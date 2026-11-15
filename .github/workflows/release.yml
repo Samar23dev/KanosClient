@@ -139,6 +139,7 @@ jobs:
         with:
           name: KanosClient-${{ matrix.artifact }}
           path: dist-installer/*
+          retention-days: 1
           if-no-files-found: error
 
   draft-release:
