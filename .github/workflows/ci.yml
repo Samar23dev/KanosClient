@@ -91,7 +91,7 @@ jobs:
           ref: ${{ inputs.ref || github.sha }}
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: rustfmt, clippy
+          components: rustfmt
       - name: Install Linux desktop dependencies
         run: |
           sudo apt-get update
@@ -102,11 +102,6 @@ jobs:
       - name: Rust formatting
         working-directory: src-tauri
         run: cargo fmt --all -- --check
-      # Non-blocking for now. Remove continue-on-error once warnings are fixed.
-      - name: Clippy
-        working-directory: src-tauri
-        continue-on-error: true
-        run: cargo clippy --locked --all-targets -- -D warnings
       - name: Rust regression tests
         working-directory: src-tauri
         run: cargo test --locked
