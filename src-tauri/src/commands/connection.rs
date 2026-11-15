@@ -216,7 +216,8 @@ pub async fn create_new_window(app_handle: tauri::AppHandle) -> Result<(), Strin
             .as_millis()
     );
 
-    tauri::WebviewWindowBuilder::new(
+    #[cfg(target_os = "macos")]
+    let builder = tauri::WebviewWindowBuilder::new(
         &app_handle,
         &window_id,
         tauri::WebviewUrl::App("index.html".into()),
@@ -226,8 +227,22 @@ pub async fn create_new_window(app_handle: tauri::AppHandle) -> Result<(), Strin
     .min_inner_size(1000.0, 600.0)
     .resizable(true)
     .decorations(true)
-    .build()
-    .map_err(|e| e.to_string())?;
+    .title_bar_style(tauri::TitleBarStyle::Overlay)
+    .hidden_title(true);
+
+    #[cfg(not(target_os = "macos"))]
+    let builder = tauri::WebviewWindowBuilder::new(
+        &app_handle,
+        &window_id,
+        tauri::WebviewUrl::App("index.html".into()),
+    )
+    .title("KanosClient")
+    .inner_size(1400.0, 900.0)
+    .min_inner_size(1000.0, 600.0)
+    .resizable(true)
+    .decorations(false);
+
+    builder.build().map_err(|e| e.to_string())?;
 
     Ok(())
 }

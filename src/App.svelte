@@ -12,6 +12,7 @@
   import ShortcutsModal from '$lib/components/ShortcutsModal/index.svelte';
   import SchemaDiff from '$lib/components/SchemaDiff/index.svelte';
   import MenuBar, { type MenuCategory } from '$lib/components/MenuBar/index.svelte';
+  import WindowControls from '$lib/components/WindowControls/index.svelte';
 
   import { connection, disconnect, reconnect } from '$lib/stores/connection.svelte.ts';
   import {
@@ -115,6 +116,41 @@
     } catch (e) {
       console.warn('Failed to open new window via Tauri, falling back to window.open:', e);
       window.open(window.location.href, '_blank');
+    }
+  }
+
+  const isMac = typeof navigator !== 'undefined' && navigator.userAgent.includes('Mac');
+
+  let lastMaximizeTime = 0;
+
+  function handleHeaderMouseDown(e: MouseEvent) {
+    if (e.button !== 0) return;
+    const target = e.target as HTMLElement | null;
+    if (!target) return;
+    if (target.closest('button, input, textarea, select, a, .app-menubar, .window-controls, .title-btn, [data-no-drag]')) {
+      return;
+    }
+
+    if (isTauri()) {
+      if (e.detail === 2) {
+        lastMaximizeTime = Date.now();
+        getCurrentWindow().toggleMaximize().catch(() => {});
+      } else if (e.detail === 1) {
+        getCurrentWindow().startDragging().catch(() => {});
+      }
+    }
+  }
+
+  function handleHeaderDblClick(e: MouseEvent) {
+    if (Date.now() - lastMaximizeTime < 600) return;
+    const target = e.target as HTMLElement | null;
+    if (!target) return;
+    if (target.closest('button, input, textarea, select, a, .app-menubar, .window-controls, .title-btn, [data-no-drag]')) {
+      return;
+    }
+    if (isTauri()) {
+      lastMaximizeTime = Date.now();
+      getCurrentWindow().toggleMaximize().catch(() => {});
     }
   }
 
@@ -561,7 +597,13 @@
 <div class="kanos-app">
   {#if !connection.sessionId}
     <!-- Connection screen -->
-    <div class="splash-header top-nav top-nav--splash">
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div
+      class="splash-header top-nav top-nav--splash"
+      class:top-nav--mac={isMac}
+      onmousedown={handleHeaderMouseDown}
+      ondblclick={handleHeaderDblClick}
+    >
       <div class="top-nav__left">
         <span class="app-logo">
           <svg width="17" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
@@ -579,6 +621,7 @@
         <button class="title-btn" onclick={toggleTheme} aria-label={isDarkTheme(theme) ? 'Switch to light theme' : 'Switch to dark theme'} title={isDarkTheme(theme) ? 'Switch to light theme' : 'Switch to dark theme'}>
           {isDarkTheme(theme) ? '☀' : '🌙'}
         </button>
+        <WindowControls />
       </div>
     </div>
     <div class="splash-content">
@@ -591,7 +634,14 @@
     <!-- Workspace layout -->
     <div class="workspace">
       <!-- Title bar -->
-      <div class="title-bar top-nav top-nav--workspace" class:title-bar--production={connection.activeConfig?.environment === 'production'}>
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div
+        class="title-bar top-nav top-nav--workspace"
+        class:title-bar--production={connection.activeConfig?.environment === 'production'}
+        class:top-nav--mac={isMac}
+        onmousedown={handleHeaderMouseDown}
+        ondblclick={handleHeaderDblClick}
+      >
         <div class="top-nav__left">
           <span class="app-logo">
             <svg width="17" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
@@ -636,6 +686,7 @@
           <button class="title-btn title-btn--disconnect" onclick={handleDisconnect} disabled={leaving || tabState.tabs.some(t => t.isBusy)}>
             ⏻ Disconnect
           </button>
+          <WindowControls />
         </div>
       </div>
 
@@ -806,6 +857,10 @@
     flex-shrink: 0;
     user-select: none;
     z-index: 100;
+  }
+
+  .top-nav--mac {
+    padding-left: 72px;
   }
 
   .top-nav__left {

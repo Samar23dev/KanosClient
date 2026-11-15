@@ -237,6 +237,7 @@
     gap: 2px;
     user-select: none;
     font-size: 0.82rem;
+    -webkit-app-region: no-drag;
   }
 
   .menu-top-item {

@@ -30,6 +30,31 @@ For the full feature gap analysis and roadmap see [IMPLEMENTATION_PLAN.md](IMPLE
 
 ---
 
+## Installation & Platform Notes
+
+Pre-built binaries for Linux, macOS, and Windows are available on the [Releases](https://github.com/samar1121/KanosClient/releases) page.
+
+### macOS (`.dmg`)
+1. Download the `.dmg` and drag `KanosClient.app` to your `/Applications` folder.
+2. **First-time launch (Gatekeeper)**:
+   Because KanosClient is an open-source build distributed without an Apple Developer ID certificate, macOS Gatekeeper may show:
+   > *"“KanosClient” is damaged and can’t be opened. You should move it to the Trash."*
+   
+   To permit execution, open **Terminal** and strip the quarantine flag:
+   ```sh
+   xattr -cr /Applications/KanosClient.app
+   ```
+   *(Alternatively, right-click `KanosClient.app` in Finder, select **Open**, and confirm **Open**).*
+
+### Linux (`.deb` & `.rpm`)
+- Debian / Ubuntu / Mint: `sudo dpkg -i KanosClient_*.deb`
+- Fedora / RHEL / openSUSE: `sudo rpm -Uvh KanosClient-*.rpm`
+
+### Windows (`.msi` & `.exe`)
+- Run the installer. If Windows SmartScreen displays *"Windows protected your PC"*, click **More info** → **Run anyway**.
+
+---
+
 ## Development
 
 The commands below assume this application directory (`kanoclient/`). You can also run
@@ -66,10 +91,10 @@ database commands and native dialogs require the full desktop runtime.
 # Type-check frontend and generate tsconfig diagnostics
 npm run check
 
-# Frontend workflow/unit tests (28 tests)
+# Frontend workflow/unit tests (30 tests)
 npm test
 
-# Browser layout/interaction tests (12 Playwright tests)
+# Browser layout/interaction tests (15 Playwright tests)
 npm run test:ui
 
 # Production frontend build
@@ -316,8 +341,8 @@ deferred — see [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) Milestone 8.
 | Check | Result |
 |---|---|
 | `npm run check` | **0 errors, 0 warnings** |
-| `npm test` | **28 tests passed** |
-| `npm run test:ui` | **4+ browser E2E tests passed** |
+| `npm test` | **30 tests passed** |
+| `npm run test:ui` | **15 browser E2E tests passed** |
 | `npm run build` | Passed; nonblocking large-chunk warning suppressed (`chunkSizeWarningLimit: 1000`) |
 | `cargo test --locked` | **57 tests passed** |
 | Cargo/Tauri debug build | Linux native executable produced |

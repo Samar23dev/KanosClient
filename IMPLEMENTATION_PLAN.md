@@ -463,8 +463,8 @@ bound parameters verified by query-log capture.
 | Check | Observed result |
 |---|---|
 | `npm run check` | 0 errors, 0 warnings |
-| `npm test` | 28 passed |
-| `npm run test:ui` | 12 browser E2E tests passed |
+| `npm test` | 30 passed |
+| `npm run test:ui` | 15 browser E2E tests passed |
 | `npm run build` | Passed; chunk warning suppressed |
 | `cargo test --locked` | 57 passed |
 | `cargo tauri build --debug --no-bundle` | Linux native executable produced |
@@ -495,6 +495,12 @@ tagged BLOB/large-integer values, platform `app.db`, versioned migrations, SSH s
   - **Sidebar Table/View/Routine Entities**: View Data, View Structure, Export to File…, Copy Name, Copy SELECT Query, SQL: Select Top 100 Rows, SQL: View DDL / Create, Rename Table…, Duplicate Table…, Truncate Table…, Drop Table/View/Routine.
   - **Tab Bar**: Close Tab (Ctrl+W), Close Other Tabs, Close All Tabs, Close Tabs to the Right, Duplicate Tab, Copy Tab Title / Table Name.
 - Unified Top Navigation & Header Bar: Persistent 38px `.top-nav` header with identical padding and SVG database branding across both Home splash and Workspace screens, eliminating layout jumps; synchronized theme toggle logic; high-contrast `var(--bg-selected)` hover styling on dropdown items; dedicated 14px checkmark gutter (`.dropdown-item__check`) preventing label shifting; accessible contrast for One Light Pro (`--text-muted: #6a6c75`).
+- Unified Cross-Platform Custom Title Bar & Native Window Controls:
+  - Frameless client-side decorations (`decorations: false`) on Linux and Windows, eliminating clashing OS title bars and double-bar visual clutter.
+  - Native overlay traffic lights on macOS (`TitleBarStyle::Overlay`) with 72px left-padding gutter.
+  - Custom `WindowControls` component (Minimize, Maximize/Restore, Close) with theme-adaptive colors, hover states, and touch-target sizing.
+  - Zed/Cargo editor gesture architecture: title bar uses programmatic `onmousedown` click count tracking (`e.detail === 2` for toggle maximize and `e.detail === 1` for `startDragging()`), avoiding the OS window manager event loop swallowing bug common to static `data-tauri-drag-region` attributes.
+  - Interactive element boundary protection (`button`, `input`, `.app-menubar`, `.window-controls`, `.title-btn`) prevents accidental window drags or maximize triggers during standard UI clicks.
 - Keyboard shortcuts: Full VS Code / Beekeeper hotkeys (`Ctrl+N`, `Ctrl+W`, `Ctrl+B`, `Ctrl+Tab`, `Ctrl+1..9`, `Ctrl+Shift+P`, `Ctrl+=`, `Ctrl+-`, `Ctrl+0`, `F11`, `F5`, `Ctrl+/`).
 
 ### Upcoming Work — Ordered by Priority

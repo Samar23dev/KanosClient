@@ -25,6 +25,7 @@ const { formatMongoCommand } = await sourceModule('./editorFormatting.ts');
 const { savedConnectionConfig, hasConnectionUrl, canExecuteQueries } = await sourceModule('./connectionPolicy.ts');
 const { createNativeCloseHandler } = await sourceModule('./nativeClose.ts');
 const { formatAsInStatement, formatAsMarkdownTable, formatAsSqlInsert, formatAsTsv, formatAsCsv } = await sourceModule('./clipboardFormats.ts');
+const { isDarkTheme, getSavedTheme, AVAILABLE_THEMES, DARK_THEMES, LIGHT_THEMES } = await sourceModule('./themes.ts');
 
 test('MongoDB query tabs start with JSON and replace only the legacy SQL welcome comments', () => {
   const mongoStarter = defaultQueryContent('mongodb');
@@ -475,6 +476,59 @@ test('clipboard formats generate SQL IN clauses, GFM markdown, SQL inserts, and 
 
   const csv = formatAsCsv([[1, 'Alice,Smith'], [2, 'Bob']], ['id', 'name']);
   assert.equal(csv, 'id,name\n1,"Alice,Smith"\n2,Bob');
+});
+
+test('theme utilities classify palettes accurately and fallback to light mode', () => {
+  assert.equal(isDarkTheme('light'), false);
+  assert.equal(isDarkTheme('kanos-light'), false);
+  assert.equal(isDarkTheme('one-light'), false);
+  assert.equal(isDarkTheme('vscode-light'), false);
+  assert.equal(isDarkTheme('dark'), true);
+  assert.equal(isDarkTheme('kanos-dark'), true);
+  assert.equal(isDarkTheme('one-dark'), true);
+  assert.equal(isDarkTheme('dracula'), true);
+  assert.equal(isDarkTheme('nord'), true);
+  assert.equal(isDarkTheme('github-dark'), true);
+
+  assert.equal(AVAILABLE_THEMES.length, DARK_THEMES.length + LIGHT_THEMES.length);
+  for (const t of AVAILABLE_THEMES) {
+    assert.ok(t.id && t.name && t.category && t.accentPreview && t.bgPreview);
+  }
+
+  const origLocalStorage = globalThis.localStorage;
+  try {
+    globalThis.localStorage = {
+      getItem: () => null,
+      setItem: () => {},
+    };
+    assert.equal(getSavedTheme(), 'light');
+
+    globalThis.localStorage.getItem = () => 'invalid-corrupt-theme';
+    assert.equal(getSavedTheme(), 'light');
+
+    globalThis.localStorage.getItem = () => 'dracula';
+    assert.equal(getSavedTheme(), 'dracula');
+  } finally {
+    globalThis.localStorage = origLocalStorage;
+  }
+});
+
+test('SQL identifier quoting handles quotes, special symbols, and dialect variations', () => {
+  assert.equal(quoteIdentifier('table', 'mysql'), '`table`');
+  assert.equal(quoteIdentifier('my`table', 'mysql'), '`my``table`');
+  assert.equal(quoteIdentifier('table', 'mariadb'), '`table`');
+
+  assert.equal(quoteIdentifier('table', 'sql_server'), '[table]');
+  assert.equal(quoteIdentifier('my]table', 'sql_server'), '[my]]table]');
+
+  assert.equal(quoteIdentifier('table', 'postgres'), '"table"');
+  assert.equal(quoteIdentifier('my"table', 'postgres'), '"my""table"');
+  assert.equal(quoteIdentifier('table', 'sqlite'), '"table"');
+
+  assert.equal(selectTableSql('users', 'dbo', 'sql_server', 100), 'SELECT TOP 100 * FROM [dbo].[users];');
+  assert.equal(selectTableSql('users', undefined, 'sql_server'), 'SELECT * FROM [users];');
+  assert.equal(selectTableSql('users', 'public', 'postgres', 50), 'SELECT * FROM "public"."users" LIMIT 50;');
+  assert.equal(selectTableSql('users', undefined, 'mysql', 25), 'SELECT * FROM `users` LIMIT 25;');
 });
 
 test('all Svelte components and rune stores compile', () => {

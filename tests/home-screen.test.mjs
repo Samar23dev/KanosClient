@@ -47,6 +47,9 @@ async function home(viewport = { width: 1514, height: 840 }, theme = 'light') {
     }), created_at: 1, updated_at: 1 }];
     window.isTauri = true;
     window.__testCalls = [];
+    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+      unregisterListener: () => {},
+    };
     let callbackId = 0;
     window.__TAURI_INTERNALS__ = {
       metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
@@ -73,6 +76,8 @@ async function home(viewport = { width: 1514, height: 840 }, theme = 'light') {
         };
         if (command === 'list_tabs' || command.startsWith('list_')) return [];
         if (command === 'plugin:event|listen') return callbackId;
+        if (command === 'plugin:window|is_maximized') return false;
+        if (command.startsWith('plugin:window|')) return null;
         return null;
       },
     };
@@ -267,5 +272,80 @@ test('Enter submits the selected connection once', async () => {
     assert.equal(calls.length, 1);
     assert.equal(calls[0].args.config.host, ':memory:');
     assert.equal(calls[0].args.config.connection_type, 'sqlite');
+  } finally { await context.close(); }
+});
+
+test('top bar gestures, dragging and window controls invoke native window commands', async () => {
+  const { page, context, errors } = await home();
+  try {
+    const splashHeader = page.locator('.splash-header');
+    await splashHeader.waitFor();
+
+    // Single click on empty header area -> starts dragging
+    await splashHeader.click({ position: { x: 450, y: 19 } });
+    await page.waitForFunction(() => window.__testCalls.some(call => call.command === 'plugin:window|start_dragging'));
+
+    // Double click on empty header area -> toggles maximize
+    await splashHeader.dblclick({ position: { x: 450, y: 19 } });
+    await page.waitForFunction(() => window.__testCalls.some(call => call.command === 'plugin:window|toggle_maximize'));
+
+    // Click on interactive controls (theme switch) does NOT invoke start_dragging
+    const dragCountBefore = await page.evaluate(() => window.__testCalls.filter(call => call.command === 'plugin:window|start_dragging').length);
+    await page.getByRole('button', { name: 'Switch to dark theme' }).click();
+    const dragCountAfter = await page.evaluate(() => window.__testCalls.filter(call => call.command === 'plugin:window|start_dragging').length);
+    assert.equal(dragCountAfter, dragCountBefore, 'interactive button click does not initiate window drag');
+
+    // Window controls: Minimize & Maximize buttons
+    await page.getByRole('button', { name: 'Minimize' }).click();
+    await page.waitForFunction(() => window.__testCalls.some(call => call.command === 'plugin:window|minimize'));
+
+    await page.getByRole('button', { name: 'Maximize' }).click();
+    const maxCalls = await page.evaluate(() => window.__testCalls.filter(call => call.command === 'plugin:window|toggle_maximize').length);
+    assert.ok(maxCalls >= 2, 'maximize window control triggers toggle_maximize');
+
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+test('keyboard shortcuts modal opens via shortcut and button and closes on escape', async () => {
+  const { page, context, errors } = await home();
+  try {
+    // Open via button
+    await page.getByRole('button', { name: 'Keyboard shortcuts' }).click();
+    const modal = page.locator('div[role="dialog"]');
+    await modal.waitFor();
+    assert.equal(await modal.isVisible(), true);
+
+    // Close via Escape
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('div[role="dialog"]'));
+
+    // Open via Ctrl+/ keyboard shortcut
+    await page.keyboard.press('Control+/');
+    await page.locator('div[role="dialog"]').waitFor();
+    assert.equal(await page.locator('div[role="dialog"]').isVisible(), true);
+
+    // Close via close button
+    await page.getByRole('button', { name: 'Close modal' }).click();
+    await page.waitForFunction(() => !document.querySelector('div[role="dialog"]'));
+
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+test('theme system toggles theme attributes and colors cleanly', async () => {
+  const { page, context, errors } = await home();
+  try {
+    assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
+
+    await page.getByRole('button', { name: 'Switch to dark theme' }).click();
+    assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), 'dark');
+
+    await page.getByRole('button', { name: 'Switch to light theme' }).click();
+    assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), 'light');
+
+    assert.deepEqual(errors, []);
   } finally { await context.close(); }
 });
