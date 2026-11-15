@@ -98,6 +98,24 @@ async function createPage(theme = 'dark') {
         }
         if (command === 'list_databases') return ['main'];
         if (command === 'get_primary_keys') return ['id'];
+        if (command === 'list_indexes') {
+          return [
+            {
+              name: 'idx_orders_user_id',
+              table: 'orders',
+              columns: [{ name: 'user_id', ordinal_position: 1 }],
+              unique: false,
+              primary: false,
+            },
+            {
+              name: 'sqlite_autoindex_orders_1',
+              table: 'orders',
+              columns: [{ name: 'id', ordinal_position: 0 }],
+              unique: true,
+              primary: true,
+            },
+          ];
+        }
         if (command === 'list_relations') {
           const table = args?.table;
           if (table === 'orders') {
@@ -199,6 +217,27 @@ async function createPage(theme = 'dark') {
             execution_time_ms: 0.98,
           };
         }
+        if (command === 'execute_query') {
+          return [
+            {
+              fields: [
+                { name: 'customer_id', data_type: 'INTEGER' },
+                { name: 'full_name', data_type: 'VARCHAR(120)' },
+                { name: 'total_orders', data_type: 'INTEGER' },
+                { name: 'lifetime_spent', data_type: 'DECIMAL(10,2)' },
+              ],
+              rows: [
+                [1, 'Alice Walker', 14, 3840.50],
+                [4, 'Diana Prince', 9, 2410.00],
+                [2, 'Bob O\'Connor', 6, 1250.75],
+                [3, 'Charlie Zhang', 3, 540.20],
+              ],
+              row_count: 4,
+              affected_rows: null,
+              execution_time_ms: 1.42,
+            },
+          ];
+        }
         if (command === 'list_tabs' || command.startsWith('list_')) return [];
         if (command === 'plugin:event|listen') return callbackId;
         if (command === 'plugin:window|is_maximized') return false;
@@ -243,7 +282,8 @@ const sampleQuery = `-- E-Commerce Revenue and Customer Analytics\nSELECT\n  u.i
   await page.locator('.cm-content').waitFor();
 
   await page.locator('.cm-content').fill(sampleQuery);
-  await page.keyboard.press('Control+Enter');
+  await page.locator('button.toolbar-btn--primary').click();
+  await page.locator('.results-grid, .grid-container, table, [role="grid"]').first().waitFor();
   await page.waitForTimeout(500);
 
   await page.screenshot({ path: join(docsDir, 'workspace-query-light.png') });
@@ -258,7 +298,8 @@ const sampleQuery = `-- E-Commerce Revenue and Customer Analytics\nSELECT\n  u.i
   await page.locator('.cm-content').waitFor();
 
   await page.locator('.cm-content').fill(sampleQuery);
-  await page.keyboard.press('Control+Enter');
+  await page.locator('button.toolbar-btn--primary').click();
+  await page.locator('.results-grid, .grid-container, table, [role="grid"]').first().waitFor();
   await page.waitForTimeout(500);
 
   await page.screenshot({ path: join(docsDir, 'workspace-query-dark.png') });
@@ -299,9 +340,9 @@ console.log('📸 3. Capturing Interactive ERD Diagram (Light & Dark)...');
   await context.close();
 }
 
-console.log('📸 4. Capturing Table Editor & Inline Cell Editing (Light & Dark)...');
+console.log('📸 4. Capturing Table Editor & Table Structure (Light & Dark)...');
 
-// Table View (Light)
+// Table View & Inline Cell Editing (Light)
 {
   const { context, page } = await createPage('light');
   await page.getByRole('button', { name: 'E-Commerce Store (SQLite)', exact: false }).first().click();
@@ -313,11 +354,29 @@ console.log('📸 4. Capturing Table Editor & Inline Cell Editing (Light & Dark)
   const firstDataCell = page.locator('.grid-cell, td, [role="gridcell"]').filter({ hasText: 'processing' }).first();
   if (await firstDataCell.count()) {
     await firstDataCell.dblclick();
-    await page.keyboard.type('shipped');
+    await page.locator('#cell-editor-value').fill('shipped');
+    await page.getByRole('button', { name: 'Set value' }).click();
     await page.waitForTimeout(300);
   }
 
   await page.screenshot({ path: join(docsDir, 'table-editor-light.png') });
+  await context.close();
+}
+
+// Table Structure / Schema Definition (Light)
+{
+  const { context, page } = await createPage('light');
+  await page.getByRole('button', { name: 'E-Commerce Store (SQLite)', exact: false }).first().click();
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  await page.locator('.sidebar__entity-name', { hasText: 'orders' }).click();
+  await page.locator('.grid-container, table, [role="grid"], .table-view').first().waitFor();
+  await page.waitForTimeout(400);
+
+  await page.getByRole('button', { name: 'Structure' }).click();
+  await page.locator('.structure-view').waitFor();
+  await page.waitForTimeout(500);
+
+  await page.screenshot({ path: join(docsDir, 'table-structure-light.png') });
   await context.close();
 }
 
@@ -333,7 +392,8 @@ console.log('📸 4. Capturing Table Editor & Inline Cell Editing (Light & Dark)
   const firstDataCell = page.locator('.grid-cell, td, [role="gridcell"]').filter({ hasText: 'processing' }).first();
   if (await firstDataCell.count()) {
     await firstDataCell.dblclick();
-    await page.keyboard.type('shipped');
+    await page.locator('#cell-editor-value').fill('shipped');
+    await page.getByRole('button', { name: 'Set value' }).click();
     await page.waitForTimeout(300);
   }
 
@@ -384,42 +444,55 @@ console.log('🎬 6. Recording punchy Light Mode walkthrough frames for demo GIF
   await page.locator('.splash-header').waitFor();
   await snap(400);
 
-  // 2: Connect
+  // 2: Connect & Enter Workspace
   await page.getByRole('button', { name: 'E-Commerce Store (SQLite)', exact: false }).first().click();
   await snap(300);
   await page.getByRole('button', { name: 'Connect', exact: true }).click();
   await page.locator('.cm-content').waitFor();
-  await snap(400);
 
-  // 3: Run SQL Query & View Results Grid
-  await page.locator('.cm-content').fill("SELECT * FROM orders WHERE status = 'delivered';");
-  await page.keyboard.press('Control+Enter');
-  await snap(600);
+  // 3: Run SQL Query & display populated results grid in bottom viewer
+  await page.locator('.cm-content').fill(sampleQuery);
+  await page.locator('button.toolbar-btn--primary').click();
+  await page.locator('.results-grid, .grid-container, table, [role="grid"]').first().waitFor();
+  await snap(1000);
 
-  // 4: Open ERD Visualizer
+  // 4: Open Table Data Grid & Perform Inline Cell Edit
+  await page.locator('.sidebar__entity-name', { hasText: 'orders' }).click();
+  await page.locator('.table-view').waitFor();
+  await page.waitForTimeout(400);
+  const cell = page.locator('.table-view .grid-cell').filter({ hasText: 'processing' }).first();
+  if (await cell.count()) {
+    await cell.dblclick();
+    await page.locator('#cell-editor-value').fill('shipped');
+    await page.getByRole('button', { name: 'Set value' }).click();
+    await page.waitForTimeout(300);
+  }
+  await snap(1000);
+
+  // 5: Switch to Table Structure & Schema DDL View
+  await page.locator('.table-view .toggle-btn', { hasText: 'Structure' }).click();
+  await page.locator('.structure-view').waitFor();
+  await snap(1000);
+
+  // 6: Open Interactive ERD Visualizer
   await page.locator('.sidebar__erd-btn').waitFor({ state: 'visible' });
   await page.locator('.sidebar__erd-btn').click();
   await page.locator('.erd-canvas, .erd-toolbar').first().waitFor();
-  await snap(800);
+  await snap(1000);
 
-  // 5: Open Table Editor
-  await page.locator('.sidebar__entity-name', { hasText: 'users' }).click();
-  await page.waitForTimeout(400);
-  await snap(700);
-
-  // 6: Open Command Palette
+  // 7: Open Command Palette
   await page.locator('.title-btn--palette').click();
   await page.locator('.cp-panel').waitFor();
-  await snap(600);
+  await snap(700);
   await page.keyboard.press('Escape');
 
-  // 7: Switch to Dark Theme
+  // 8: Switch to Dark Theme
   await page.getByRole('button', { name: 'Switch to dark theme' }).click();
-  await snap(700);
+  await snap(800);
 
-  // 8: Back to Light Theme
+  // 9: Back to Light Theme
   await page.getByRole('button', { name: 'Switch to light theme' }).click();
-  await snap(700);
+  await snap(800);
 
   await context.close();
 }

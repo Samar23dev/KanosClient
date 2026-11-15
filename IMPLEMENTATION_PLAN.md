@@ -510,8 +510,8 @@ tagged BLOB/large-integer values, platform `app.db`, versioned migrations, SSH s
   - Interactive element boundary protection (`button`, `input`, `.app-menubar`, `.window-controls`, `.title-btn`) prevents accidental window drags or maximize triggers during standard UI clicks.
 - Keyboard shortcuts: Full VS Code / Beekeeper hotkeys (`Ctrl+N`, `Ctrl+W`, `Ctrl+B`, `Ctrl+Tab`, `Ctrl+1..9`, `Ctrl+Shift+P`, `Ctrl+=`, `Ctrl+-`, `Ctrl+0`, `F11`, `F5`, `Ctrl+/`).
 - Visual Documentation & Media Asset Suite:
-  - Punchy Light Mode interactive animated walkthrough GIF (`docs/screenshots/demo.gif`) showcasing instant connection, CodeMirror 6 query execution, ERD diagram, table editor, and command palette.
-  - High-resolution ERD Visualizer and Inline Table Editor screenshots (`docs/screenshots/erd-visualizer-light.png`, `table-editor-light.png`).
+  - Punchy Light Mode interactive animated walkthrough GIF (`docs/screenshots/demo.gif`) showcasing instant connection, CodeMirror 6 query execution, live inline table editing, schema structure inspector, ERD diagram, and command palette.
+  - High-resolution Table Editor, Structure Inspector, and ERD Visualizer screenshots (`docs/screenshots/table-editor-light.png`, `table-structure-light.png`, `erd-visualizer-light.png`).
   - Standalone reproducible headless capture pipeline (`scripts/capture-media.mjs`) via Playwright and Vite.
 
 ### Upcoming Work — Ordered by Priority

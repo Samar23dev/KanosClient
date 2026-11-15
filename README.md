@@ -16,24 +16,24 @@ SQL Server, Redis, and MongoDB drivers exist but have varying feature completene
 
 <div align="center">
   <img src="docs/screenshots/demo.gif" alt="KanosClient Interactive Walkthrough Demo" width="92%" style="border-radius: 8px; box-shadow: 0 4px 24px rgba(0,0,0,0.18);" />
-  <p><em>Lightning-fast native workflow: instant connection, SQL execution, interactive ERD visualizer, live table editor, command palette, and smooth theme switching</em></p>
+  <p><em>Lightning-fast native workflow: connection hub, SQL query execution, live inline table editing, schema structure inspector, interactive ERD visualizer, and command palette</em></p>
 </div>
 
 <br/>
 
-### ☍ Interactive ERD Visualizer & Inline Table Editor
+### 📊 Table Data Grid & Schema Structure Inspector
 
-| Interactive Entity Relationship Diagram (ERD) | Inline Data Grid & Live Editing |
+| Inline Data Grid & Live Cell Editing | Table Structure & Column Schema Inspector |
 |:---:|:---:|
-| <img src="docs/screenshots/erd-visualizer-light.png" alt="Interactive ERD Visualizer (Light Mode)" width="100%" /> | <img src="docs/screenshots/table-editor-light.png" alt="Inline Table Editing and Data Grid (Light Mode)" width="100%" /> |
-| *Visual schema mapping with SVG foreign-key connector curves and zoom/pan* | *Live inline cell editing, pagination, type badges, and instant mutation preview* |
+| <img src="docs/screenshots/table-editor-light.png" alt="Inline Table Editing and Data Grid (Light Mode)" width="100%" /> | <img src="docs/screenshots/table-structure-light.png" alt="Table Structure, Indexes and Schema Inspector" width="100%" /> |
+| *Live inline cell editing, type badges, pending mutations bar, and instant commit* | *Deep schema inspection: data types, nullable constraints, indexes, and primary keys* |
 
-### ⚡ Modern SQL Workspace (Light & Dark)
+### ☍ Interactive ERD Visualizer & Modern SQL Workspace
 
-| Light Theme Workspace (Daytime Clarity) | Dark Theme Workspace (Night & Low-Light) |
+| Interactive Entity Relationship Diagram (ERD) | Modern SQL Editor & Tabular Results Grid |
 |:---:|:---:|
-| <img src="docs/screenshots/workspace-query-light.png" alt="SQL Query Workspace Light" width="100%" /> | <img src="docs/screenshots/workspace-query-dark.png" alt="SQL Query Workspace Dark" width="100%" /> |
-| *Crisp High-Contrast Mode for Focused Daytime Productivity* | *CodeMirror 6 SQL Editor with Tabular Results Grid (Dark)* |
+| <img src="docs/screenshots/erd-visualizer-light.png" alt="Interactive ERD Visualizer (Light Mode)" width="100%" /> | <img src="docs/screenshots/workspace-query-light.png" alt="SQL Query Workspace Light" width="100%" /> |
+| *Visual schema mapping with SVG foreign-key connector curves and zoom/pan* | *CodeMirror 6 SQL Editor with multi-column tabular results execution* |
 
 ### 🎯 Developer Productivity & Unified Connection Hub
 
