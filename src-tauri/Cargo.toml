@@ -85,3 +85,17 @@ csv = "1"
 
 # String utilities
 regex = "1"
+
+[profile.dev]
+# Keep line numbers for backtraces and panic reports
+debug = 1
+
+# Disable heavy debug symbols for external dependencies (saves ~2-3 GB and speeds up compilation)
+[profile.dev.package."*"]
+opt-level = 0
+debug = 0
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true

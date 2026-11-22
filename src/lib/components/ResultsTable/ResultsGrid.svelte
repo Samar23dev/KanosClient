@@ -35,6 +35,8 @@
   let scrollTop = $state(0);
   let containerHeight = $state(400);
   let containerEl = $state<HTMLDivElement>();
+  let headerEl = $state<HTMLDivElement>();
+  let lastRowsRef: JsonValue[][] | null = null;
 
   // Soft-cap / Page Size controls
   let displayCap = $state<number>(1000);
@@ -65,21 +67,30 @@
   );
   const visibleRows = $derived(sortedRows.slice(startIdx, endIdx));
   const offsetY = $derived(startIdx * ROW_HEIGHT);
+  const gridMinWidth = $derived(50 + fields.length * 120);
 
   $effect(() => {
-    rows;
+    const currentRows = rows;
     untrack(() => {
-      sortField = null;
-      selectedRows = new Set();
-      contextMenu = null;
-      columnContextMenu = null;
-      scrollTop = 0;
-      if (containerEl) containerEl.scrollTop = 0;
+      if (currentRows !== lastRowsRef) {
+        lastRowsRef = currentRows;
+        sortField = null;
+        selectedRows = new Set();
+        contextMenu = null;
+        columnContextMenu = null;
+        scrollTop = 0;
+        if (containerEl) containerEl.scrollTop = 0;
+        if (headerEl) headerEl.scrollLeft = 0;
+      }
     });
   });
 
   function handleScroll(e: Event) {
-    scrollTop = (e.target as HTMLElement).scrollTop;
+    const target = e.target as HTMLElement;
+    scrollTop = target.scrollTop;
+    if (headerEl && headerEl.scrollLeft !== target.scrollLeft) {
+      headerEl.scrollLeft = target.scrollLeft;
+    }
   }
 
   function handleHeaderClick(idx: number) {
@@ -333,26 +344,31 @@
     </div>
 
     <!-- Grid -->
-    <div class="grid-wrapper">
+    <div
+      class="grid-wrapper"
+      style="--grid-min-width: {gridMinWidth}px; --grid-cols: 50px repeat({fields.length}, minmax(120px, 1fr));"
+    >
       <!-- Header (sticky) -->
-      <div class="grid-header">
-        <div class="grid-col grid-col--row-num">#</div>
-        {#each fields as field, i}
-          <div
-            class="grid-col grid-col--header"
-            onclick={() => handleHeaderClick(i)}
-            oncontextmenu={(e) => handleHeaderContextMenu(e, i)}
-            onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleHeaderClick(i); } }}
-            tabindex="0"
-            role="columnheader"
-            aria-sort={sortField === i ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
-          >
-            {field.name}
-            {#if sortField === i}
-              <span class="sort-icon">{sortDir === 'asc' ? '↑' : '↓'}</span>
-            {/if}
-          </div>
-        {/each}
+      <div class="grid-header" bind:this={headerEl}>
+        <div class="grid-header-inner">
+          <div class="grid-col grid-col--row-num">#</div>
+          {#each fields as field, i}
+            <div
+              class="grid-col grid-col--header"
+              onclick={() => handleHeaderClick(i)}
+              oncontextmenu={(e) => handleHeaderContextMenu(e, i)}
+              onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleHeaderClick(i); } }}
+              tabindex="0"
+              role="columnheader"
+              aria-sort={sortField === i ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
+            >
+              {field.name}
+              {#if sortField === i}
+                <span class="sort-icon">{sortDir === 'asc' ? '↑' : '↓'}</span>
+              {/if}
+            </div>
+          {/each}
+        </div>
       </div>
 
       <!-- Virtual scroll container -->
@@ -363,48 +379,46 @@
         onscroll={handleScroll}
         role="grid"
       >
-        <!-- Spacer top -->
-        <div style="height: {offsetY}px"></div>
-
-        {#each visibleRows as row, vi}
-          {@const absIdx = startIdx + vi}
-          <!-- svelte-ignore a11y_click_events_have_key_events -->
-          <div
-            class="grid-row"
-            class:grid-row--selected={selectedRows.has(absIdx)}
-            class:grid-row--even={absIdx % 2 === 0}
-            onclick={(e) => handleRowClick(absIdx, e)}
-            oncontextmenu={(e) => handleContextMenu(e, absIdx)}
-            role="row"
-            tabindex="0"
-            onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleRowClick(absIdx, e); } }}
-            aria-selected={selectedRows.has(absIdx)}
-          >
-            <div class="grid-cell grid-cell--row-num">{absIdx + 1}</div>
-            {#each row as cell, ci}
+        <div class="grid-canvas" style="height: {totalHeight}px;">
+          <div class="grid-content" style="transform: translateY({offsetY}px);">
+            {#each visibleRows as row, vi (startIdx + vi)}
+              {@const absIdx = startIdx + vi}
               <!-- svelte-ignore a11y_click_events_have_key_events -->
-              <!-- svelte-ignore a11y_no_static_element_interactions -->
               <div
-                class="grid-cell"
-                class:grid-cell--null={isNull(cell)}
-                role="gridcell"
+                class="grid-row"
+                class:grid-row--selected={selectedRows.has(absIdx)}
+                class:grid-row--even={absIdx % 2 === 0}
+                onclick={(e) => handleRowClick(absIdx, e)}
+                oncontextmenu={(e) => handleContextMenu(e, absIdx)}
+                role="row"
                 tabindex="0"
-                title={formatValue(cell)}
-                ondblclick={(e) => { e.stopPropagation(); inspectCell = { rowIdx: absIdx, colIdx: ci }; }}
-                oncontextmenu={(e) => { e.stopPropagation(); handleContextMenu(e, absIdx, ci); }}
+                onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleRowClick(absIdx, e); } }}
+                aria-selected={selectedRows.has(absIdx)}
               >
-                {#if isNull(cell)}
-                  <span class="null-badge">NULL</span>
-                {:else}
-                  {formatValue(cell)}
-                {/if}
+                <div class="grid-cell grid-cell--row-num">{absIdx + 1}</div>
+                {#each row as cell, ci}
+                  <!-- svelte-ignore a11y_click_events_have_key_events -->
+                  <!-- svelte-ignore a11y_no_static_element_interactions -->
+                  <div
+                    class="grid-cell"
+                    class:grid-cell--null={isNull(cell)}
+                    role="gridcell"
+                    tabindex="0"
+                    title={formatValue(cell)}
+                    ondblclick={(e) => { e.stopPropagation(); inspectCell = { rowIdx: absIdx, colIdx: ci }; }}
+                    oncontextmenu={(e) => { e.stopPropagation(); handleContextMenu(e, absIdx, ci); }}
+                  >
+                    {#if isNull(cell)}
+                      <span class="null-badge">NULL</span>
+                    {:else}
+                      {formatValue(cell)}
+                    {/if}
+                  </div>
+                {/each}
               </div>
             {/each}
           </div>
-        {/each}
-
-        <!-- Spacer bottom -->
-        <div style="height: {Math.max(0, totalHeight - offsetY - visibleRows.length * ROW_HEIGHT)}px"></div>
+        </div>
       </div>
     </div>
   {/if}
@@ -534,19 +548,46 @@
     overflow: hidden;
     display: flex;
     flex-direction: column;
+    position: relative;
   }
 
   .grid-header {
-    display: flex;
     background: var(--bg-secondary);
     border-bottom: 1px solid var(--border);
     flex-shrink: 0;
     overflow: hidden;
+    width: 100%;
+  }
+
+  .grid-header-inner,
+  .grid-row {
+    display: grid;
+    grid-template-columns: var(--grid-cols);
+    min-width: max(100%, var(--grid-min-width));
+    width: max(100%, var(--grid-min-width));
+    box-sizing: border-box;
   }
 
   .grid-body {
     flex: 1;
     overflow: auto;
+    overflow-anchor: none;
+    position: relative;
+  }
+
+  .grid-canvas {
+    position: relative;
+    min-width: max(100%, var(--grid-min-width));
+    width: max(100%, var(--grid-min-width));
+  }
+
+  .grid-content {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    will-change: transform;
   }
 
   .grid-col, .grid-cell {
@@ -555,18 +596,15 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    min-width: 80px;
-    max-width: 300px;
-    flex: 1;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
   }
 
   .grid-col--row-num,
   .grid-cell--row-num {
-    min-width: 40px;
-    max-width: 40px;
     color: var(--text-muted);
-    text-align: right;
-    flex-shrink: 0;
+    justify-content: flex-end;
   }
 
   .grid-col--header {
@@ -587,8 +625,6 @@
   .sort-icon { color: var(--accent); }
 
   .grid-row {
-    display: flex;
-    align-items: center;
     height: 32px;
     border-bottom: 1px solid var(--border-subtle);
     cursor: default;

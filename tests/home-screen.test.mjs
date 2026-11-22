@@ -74,6 +74,20 @@ async function home(viewport = { width: 1514, height: 840 }, theme = 'light') {
           fields: [{ name: 'id', data_type: 'INTEGER' }, { name: 'title', data_type: 'TEXT' }],
           rows: [[1, 'Theme regression fixture']], row_count: 1, execution_time_ms: 1,
         };
+        if (command === 'execute_query') {
+          const rowCount = 200;
+          const colCount = 15;
+          const fields = Array.from({ length: colCount }, (_, ci) => ({ name: `col_${ci + 1}`, data_type: 'TEXT' }));
+          const rows = Array.from({ length: rowCount }, (_, i) =>
+            Array.from({ length: colCount }, (_, ci) => `Row ${i + 1} Col ${ci + 1} Long Value Description`)
+          );
+          return [{
+            fields,
+            rows,
+            row_count: rowCount,
+            execution_time_ms: 5
+          }];
+        }
         if (command === 'list_tabs' || command.startsWith('list_')) return [];
         if (command === 'plugin:event|listen') return callbackId;
         if (command === 'plugin:window|is_maximized') return false;
@@ -345,6 +359,58 @@ test('theme system toggles theme attributes and colors cleanly', async () => {
     await page.getByRole('button', { name: 'Switch to light theme' }).click();
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
     assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), 'light');
+
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+});
+
+test('query results grid virtual scrolling is stable and does not run away', async () => {
+  const { page, context, errors } = await home();
+  try {
+    await choose(page, 'SQLite');
+    await page.getByLabel('Database file path', { exact: true }).fill(':memory:');
+    await page.getByRole('button', { name: 'Connect', exact: true }).click();
+    const content = page.locator('.cm-content');
+    await content.waitFor();
+
+    await content.fill('SELECT * FROM tasks;');
+    await page.getByRole('button', { name: /Run/ }).click();
+
+    const gridBody = page.locator('.grid-body');
+    await gridBody.waitFor();
+
+    // Verify initial render
+    const initialScrollTop = await gridBody.evaluate(el => el.scrollTop);
+    assert.equal(initialScrollTop, 0);
+
+    // Scroll down by 400px
+    await gridBody.evaluate(el => {
+      el.scrollTop = 400;
+      el.dispatchEvent(new Event('scroll'));
+    });
+
+    // Wait briefly to verify scroll anchoring or reactive effects do not cause a runaway loop
+    await page.waitForTimeout(300);
+
+    const midScrollTop = await gridBody.evaluate(el => el.scrollTop);
+    assert.equal(midScrollTop, 400, 'scrollTop remains stable at 400 without runaway cascading');
+
+    // Verify virtual rows translated properly
+    const translateY = await page.locator('.grid-content').evaluate(el => {
+      const match = el.style.transform.match(/translateY\((\d+)px\)/);
+      return match ? parseInt(match[1], 10) : -1;
+    });
+    assert.ok(translateY > 0 && translateY <= 400, 'virtual grid content translateY correctly reflects scrolled position');
+
+    // Verify header horizontal sync
+    await gridBody.evaluate(el => {
+      el.scrollLeft = 60;
+      el.dispatchEvent(new Event('scroll'));
+    });
+    const bodyScrollLeft = await gridBody.evaluate(el => el.scrollLeft);
+    const headerScrollLeft = await page.locator('.grid-header').evaluate(el => el.scrollLeft);
+    assert.equal(bodyScrollLeft, 60, 'grid-body scrollLeft is 60');
+    assert.equal(headerScrollLeft, bodyScrollLeft, 'header horizontal scrollLeft matches grid-body scrollLeft');
 
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
